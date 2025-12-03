@@ -2,13 +2,9 @@
 const express = require("express");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
-const dotenv = require("dotenv");
-const { db } = require("../db");
-const { authRequired, adminOnly } = require("../middleware/auth");
-
-dotenv.config();
-
-const JWT_SECRET = process.env.JWT_SECRET || "segredo_dev_trocar_depois";
+const { db } = require("../db/db");
+const { JWT_SECRET } = require("../config/env");
+const { authRequired } = require("../middleware/auth");
 
 const router = express.Router();
 
@@ -27,6 +23,7 @@ router.post("/register", (req, res) => {
   const stmt = db.prepare(
     "INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, 'member')"
   );
+
   stmt.run(name || null, email, password_hash, function (err) {
     if (err) {
       console.error("Erro ao registrar usuário:", err.message);
@@ -90,12 +87,12 @@ router.post("/login", (req, res) => {
   });
 });
 
-// GET /auth/me  -> retorna o usuário logado (testar token)
+// GET /auth/me  -> checar usuário logado
 router.get("/me", authRequired, (req, res) => {
   return res.json({ user: req.user });
 });
 
-// POST /auth/create-admin  -> criar o primeiro admin (APENAS enquanto você estiver configurando)
+// POST /auth/create-admin  -> criar o primeiro admin (depois você pode remover)
 router.post("/create-admin", (req, res) => {
   const { name, email, password } = req.body || {};
 
@@ -107,7 +104,7 @@ router.post("/create-admin", (req, res) => {
 
   const password_hash = bcrypt.hashSync(password, 10);
 
-  // Verifica se já existe algum admin. Se existir, bloqueia essa rota.
+  // verifica se já existe admin
   db.get(
     "SELECT * FROM users WHERE role = 'admin' LIMIT 1",
     [],
@@ -120,7 +117,7 @@ router.post("/create-admin", (req, res) => {
       if (existingAdmin) {
         return res.status(403).json({
           error:
-            "Já existe um administrador cadastrado. Essa rota deve ser desativada.",
+            "Já existe um administrador cadastrado. Remova esta rota em produção.",
         });
       }
 
@@ -144,7 +141,7 @@ router.post("/create-admin", (req, res) => {
           email,
           role: "admin",
           message:
-            "Administrador criado com sucesso. Lembre-se de desativar essa rota em produção.",
+            "Administrador criado com sucesso. Depois desabilite esta rota.",
         });
       });
     }

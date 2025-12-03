@@ -1,10 +1,6 @@
 // backend/middleware/auth.js
 const jwt = require("jsonwebtoken");
-const dotenv = require("dotenv");
-
-dotenv.config();
-
-const JWT_SECRET = process.env.JWT_SECRET || "segredo_dev_trocar_depois";
+const { JWT_SECRET } = require("../config/env");
 
 function authRequired(req, res, next) {
   const authHeader = req.headers.authorization || "";
@@ -18,7 +14,8 @@ function authRequired(req, res, next) {
 
   try {
     const payload = jwt.verify(token, JWT_SECRET);
-    req.user = payload; // { id, email, role }
+    // payload = { id, email, role }
+    req.user = payload;
     next();
   } catch (err) {
     console.error("Erro de token:", err);
