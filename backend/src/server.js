@@ -4,6 +4,7 @@ const cors = require("cors");
 const { PORT } = require("../config/env");
 const { initDb } = require("../db/db");
 const authRouter = require("../routes/auth");
+const articlesRouter = require("../routes/articles");
 
 const app = express();
 
@@ -23,6 +24,9 @@ app.get("/", (req, res) => {
 
 // rotas de autenticação
 app.use("/auth", authRouter);
+
+// rotas de artigos
+app.use("/articles", articlesRouter);
 
 app.listen(PORT, () => {
   console.log(`🚀 API rodando em http://localhost:${PORT}`);

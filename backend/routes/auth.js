@@ -92,7 +92,7 @@ router.get("/me", authRequired, (req, res) => {
   return res.json({ user: req.user });
 });
 
-// POST /auth/create-admin  -> criar o primeiro admin (depois você pode remover)
+// POST /auth/create-admin  -> criar o primeiro admin
 router.post("/create-admin", (req, res) => {
   const { name, email, password } = req.body || {};
 
@@ -104,7 +104,6 @@ router.post("/create-admin", (req, res) => {
 
   const password_hash = bcrypt.hashSync(password, 10);
 
-  // verifica se já existe admin
   db.get(
     "SELECT * FROM users WHERE role = 'admin' LIMIT 1",
     [],
