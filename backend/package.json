@@ -1,0 +1,22 @@
+{
+  "name": "dailytechfin-backend",
+  "version": "1.0.0",
+  "description": "API do DailyTechFin (área de membros, admin, PDFs e downloads).",
+  "main": "server.js",
+  "scripts": {
+    "dev": "nodemon server.js",
+    "start": "node server.js"
+  },
+  "keywords": [],
+  "author": "Daniel Henrique Pinheiro Lopes de Souza",
+  "license": "MIT",
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.0",
+    "express": "^4.19.2",
+    "sqlite3": "^5.1.7"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.0"
+  }
+}
