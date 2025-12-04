@@ -17,6 +17,49 @@ function isPasswordWeak(password) {
   return false;
 }
 
+/**
+ * Helper pra pegar IP real
+ */
+function getClientIp(req) {
+  const xff = req.headers["x-forwarded-for"];
+  if (xff) {
+    return String(xff).split(",")[0].trim();
+  }
+  return req.socket?.remoteAddress || req.ip || "desconhecido";
+}
+
+/**
+ * Registra tentativa de login na tabela login_logs
+ *
+ * @param {object} options
+ *  - userId: número ou null
+ *  - emailInput: string ou null
+ *  - success: boolean
+ *  - req: Express Request
+ */
+function logLoginAttempt({ userId, emailInput, success, req }) {
+  const ip = getClientIp(req);
+  const userAgent = req.headers["user-agent"] || null;
+
+  const sql = `
+    INSERT INTO login_logs (user_id, email_input, success, ip, user_agent, created_at)
+    VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+  `;
+  const params = [
+    userId || null,
+    emailInput || null,
+    success ? 1 : 0,
+    ip,
+    userAgent,
+  ];
+
+  db.run(sql, params, (err) => {
+    if (err) {
+      console.error("[auth] Erro ao registrar login_logs:", err.message);
+    }
+  });
+}
+
 // POST /auth/register  -> cria membro normal
 router.post("/register", (req, res) => {
   const { name, email, password } = req.body || {};
@@ -72,6 +115,14 @@ router.post("/login", (req, res) => {
   const { email, password } = req.body || {};
 
   if (!email || !password) {
+    // loga tentativa inválida (sem email/senha)
+    logLoginAttempt({
+      userId: null,
+      emailInput: email || null,
+      success: false,
+      req,
+    });
+
     return res
       .status(400)
       .json({ error: "E-mail e senha são obrigatórios." });
@@ -80,15 +131,40 @@ router.post("/login", (req, res) => {
   db.get("SELECT * FROM users WHERE email = ?", [email], (err, user) => {
     if (err) {
       console.error("Erro ao buscar usuário:", err.message);
+
+      // loga tentativa falha por erro interno
+      logLoginAttempt({
+        userId: null,
+        emailInput: email,
+        success: false,
+        req,
+      });
+
       return res.status(500).json({ error: "Erro ao buscar usuário." });
     }
 
     if (!user) {
+      // loga tentativa com e-mail inexistente
+      logLoginAttempt({
+        userId: null,
+        emailInput: email,
+        success: false,
+        req,
+      });
+
       return res.status(401).json({ error: "Credenciais inválidas." });
     }
 
     // Bloqueado não pode logar
     if (user.is_blocked) {
+      // loga tentativa de login em conta bloqueada
+      logLoginAttempt({
+        userId: user.id,
+        emailInput: email,
+        success: false,
+        req,
+      });
+
       return res.status(403).json({
         error: "Este usuário está bloqueado. Contate o administrador.",
       });
@@ -96,6 +172,14 @@ router.post("/login", (req, res) => {
 
     const ok = bcrypt.compareSync(password, user.password_hash);
     if (!ok) {
+      // loga tentativa com senha incorreta
+      logLoginAttempt({
+        userId: user.id,
+        emailInput: email,
+        success: false,
+        req,
+      });
+
       return res.status(401).json({ error: "Credenciais inválidas." });
     }
 
@@ -106,6 +190,14 @@ router.post("/login", (req, res) => {
     };
 
     const token = jwt.sign(payload, JWT_SECRET, { expiresIn: "7d" });
+
+    // loga sucesso
+    logLoginAttempt({
+      userId: user.id,
+      emailInput: email,
+      success: true,
+      req,
+    });
 
     return res.json({
       token,
@@ -208,7 +300,6 @@ router.post("/forgot-password", (req, res) => {
     (err, user) => {
       if (err) {
         console.error("Erro ao buscar usuário em forgot-password:", err.message);
-        // Aqui podemos até responder 200, mas vou deixar claro que deu erro
         return res
           .status(500)
           .json({ error: "Erro ao processar solicitação." });
