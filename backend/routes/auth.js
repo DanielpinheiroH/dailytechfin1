@@ -21,7 +21,7 @@ router.post("/register", (req, res) => {
   const password_hash = bcrypt.hashSync(password, 10);
 
   const stmt = db.prepare(
-    "INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, 'member')"
+    "INSERT INTO users (name, email, password_hash, role, is_blocked) VALUES (?, ?, ?, 'member', 0)"
   );
 
   stmt.run(name || null, email, password_hash, function (err) {
@@ -38,6 +38,7 @@ router.post("/register", (req, res) => {
       name,
       email,
       role: "member",
+      is_blocked: false,
     });
   });
 });
@@ -62,6 +63,13 @@ router.post("/login", (req, res) => {
       return res.status(401).json({ error: "Credenciais inválidas." });
     }
 
+    // Bloqueado não pode logar
+    if (user.is_blocked) {
+      return res
+        .status(403)
+        .json({ error: "Este usuário está bloqueado. Contate o administrador." });
+    }
+
     const ok = bcrypt.compareSync(password, user.password_hash);
     if (!ok) {
       return res.status(401).json({ error: "Credenciais inválidas." });
@@ -82,6 +90,7 @@ router.post("/login", (req, res) => {
         name: user.name,
         email: user.email,
         role: user.role,
+        is_blocked: !!user.is_blocked,
       },
     });
   });
@@ -121,7 +130,7 @@ router.post("/create-admin", (req, res) => {
       }
 
       const stmt = db.prepare(
-        "INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, 'admin')"
+        "INSERT INTO users (name, email, password_hash, role, is_blocked) VALUES (?, ?, ?, 'admin', 0)"
       );
       stmt.run(name || "Administrador", email, password_hash, function (err2) {
         if (err2) {
@@ -139,6 +148,7 @@ router.post("/create-admin", (req, res) => {
           name: name || "Administrador",
           email,
           role: "admin",
+          is_blocked: false,
           message:
             "Administrador criado com sucesso. Depois desabilite esta rota.",
         });
@@ -147,4 +157,4 @@ router.post("/create-admin", (req, res) => {
   );
 });
 
-module.exports = router; // 👈 IMPORTANTE
+module.exports = router;
