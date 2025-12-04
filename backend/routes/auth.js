@@ -2,12 +2,20 @@
 const express = require("express");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
+const crypto = require("crypto");
 const { db } = require("../db/db");
 const { JWT_SECRET } = require("../config/env");
 const { authRequired } = require("../middleware/auth");
 const convertkit = require("../services/convertkit");
+const { sendPasswordResetEmail } = require("../services/passwordResetMail");
 
 const router = express.Router();
+
+// Helper: valida força mínima da senha (bem simples por enquanto)
+function isPasswordWeak(password) {
+  if (!password || password.length < 6) return true;
+  return false;
+}
 
 // POST /auth/register  -> cria membro normal
 router.post("/register", (req, res) => {
@@ -17,6 +25,12 @@ router.post("/register", (req, res) => {
     return res
       .status(400)
       .json({ error: "E-mail e senha são obrigatórios." });
+  }
+
+  if (isPasswordWeak(password)) {
+    return res.status(400).json({
+      error: "Senha muito fraca. Use pelo menos 6 caracteres.",
+    });
   }
 
   const password_hash = bcrypt.hashSync(password, 10);
@@ -121,6 +135,12 @@ router.post("/create-admin", (req, res) => {
       .json({ error: "E-mail e senha são obrigatórios." });
   }
 
+  if (isPasswordWeak(password)) {
+    return res.status(400).json({
+      error: "Senha muito fraca. Use pelo menos 6 caracteres.",
+    });
+  }
+
   const password_hash = bcrypt.hashSync(password, 10);
 
   db.get(
@@ -165,6 +185,199 @@ router.post("/create-admin", (req, res) => {
       });
     }
   );
+});
+
+/**
+ * POST /auth/forgot-password
+ *
+ * Body: { email }
+ *
+ * Sempre responde 200 com mensagem genérica,
+ * independentemente de o e-mail existir ou não.
+ */
+router.post("/forgot-password", (req, res) => {
+  const { email } = req.body || {};
+
+  if (!email) {
+    return res.status(400).json({ error: "E-mail é obrigatório." });
+  }
+
+  db.get(
+    "SELECT id, email, name FROM users WHERE email = ?",
+    [email],
+    (err, user) => {
+      if (err) {
+        console.error("Erro ao buscar usuário em forgot-password:", err.message);
+        // Aqui podemos até responder 200, mas vou deixar claro que deu erro
+        return res
+          .status(500)
+          .json({ error: "Erro ao processar solicitação." });
+      }
+
+      // Sempre retornamos resposta genérica para não vazar se o e-mail existe ou não
+      const genericResponse = {
+        message:
+          "Se este e-mail estiver cadastrado, enviaremos um link para redefinir a senha.",
+      };
+
+      if (!user) {
+        // Não faz nada no banco, só retorna a mensagem genérica
+        return res.json(genericResponse);
+      }
+
+      // Se existir usuário: gerar token, gravar na tabela e "enviar" e-mail
+      const token = crypto.randomBytes(32).toString("hex");
+      const expiresAt = new Date(Date.now() + 60 * 60 * 1000).toISOString(); // +1h
+
+      // opcional: limpar tokens antigos desse usuário
+      const deleteSql = "DELETE FROM password_resets WHERE user_id = ?";
+      db.run(deleteSql, [user.id], (delErr) => {
+        if (delErr) {
+          console.error(
+            "Erro ao limpar tokens antigos de reset:",
+            delErr.message
+          );
+          // mesmo assim, tentamos seguir
+        }
+
+        const insertSql = `
+          INSERT INTO password_resets (user_id, token, expires_at, created_at)
+          VALUES (?, ?, ?, CURRENT_TIMESTAMP)
+        `;
+        db.run(insertSql, [user.id, token, expiresAt], (insErr) => {
+          if (insErr) {
+            console.error(
+              "Erro ao registrar token de reset de senha:",
+              insErr.message
+            );
+            // Não informamos erro específico pro cliente
+            return res.json(genericResponse);
+          }
+
+          // Chama serviço de envio de e-mail (no momento, console.log)
+          try {
+            sendPasswordResetEmail({
+              email: user.email,
+              name: user.name,
+              token,
+            });
+          } catch (emailErr) {
+            console.error(
+              "Erro ao enviar e-mail de reset de senha (simulado):",
+              emailErr
+            );
+          }
+
+          return res.json(genericResponse);
+        });
+      });
+    }
+  );
+});
+
+/**
+ * POST /auth/reset-password
+ *
+ * Body: { token, password }
+ */
+router.post("/reset-password", (req, res) => {
+  const { token, password } = req.body || {};
+
+  if (!token || !password) {
+    return res
+      .status(400)
+      .json({ error: "Token e nova senha são obrigatórios." });
+  }
+
+  if (isPasswordWeak(password)) {
+    return res.status(400).json({
+      error: "Senha muito fraca. Use pelo menos 6 caracteres.",
+    });
+  }
+
+  const sql = `
+    SELECT
+      pr.id AS reset_id,
+      pr.user_id,
+      pr.token,
+      pr.expires_at,
+      pr.used_at,
+      u.email,
+      u.name
+    FROM password_resets pr
+    JOIN users u ON pr.user_id = u.id
+    WHERE pr.token = ?
+    LIMIT 1
+  `;
+
+  db.get(sql, [token], (err, row) => {
+    if (err) {
+      console.error("Erro ao buscar token de reset:", err.message);
+      return res
+        .status(500)
+        .json({ error: "Erro ao validar token de redefinição." });
+    }
+
+    if (!row) {
+      return res
+        .status(400)
+        .json({ error: "Token inválido ou já utilizado." });
+    }
+
+    if (row.used_at) {
+      return res
+        .status(400)
+        .json({ error: "Este token já foi utilizado." });
+    }
+
+    const now = new Date();
+    const expiresAt = new Date(row.expires_at);
+    if (now > expiresAt) {
+      return res
+        .status(400)
+        .json({ error: "Token expirado. Solicite um novo link." });
+    }
+
+    const newPasswordHash = bcrypt.hashSync(password, 10);
+
+    // Atualiza senha do usuário
+    const updateUserSql = `
+      UPDATE users
+      SET password_hash = ?
+      WHERE id = ?
+    `;
+    db.run(updateUserSql, [newPasswordHash, row.user_id], (updErr) => {
+      if (updErr) {
+        console.error(
+          "Erro ao atualizar senha do usuário:",
+          updErr.message
+        );
+        return res
+          .status(500)
+          .json({ error: "Erro ao atualizar senha do usuário." });
+      }
+
+      // Marca token como usado
+      const updateTokenSql = `
+        UPDATE password_resets
+        SET used_at = CURRENT_TIMESTAMP
+        WHERE id = ?
+      `;
+      db.run(updateTokenSql, [row.reset_id], (tokErr) => {
+        if (tokErr) {
+          console.error(
+            "Erro ao marcar token como usado:",
+            tokErr.message
+          );
+          // mesmo com erro aqui, já atualizamos a senha
+        }
+
+        return res.json({
+          message: "Senha redefinida com sucesso. Já pode fazer login.",
+        });
+      });
+    });
+  });
 });
 
 module.exports = router;
