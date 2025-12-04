@@ -11,6 +11,7 @@ const articlesRouter = require("../routes/articles");
 const pdfsRouter = require("../routes/pdfs");
 const metricsRouter = require("../routes/metrics");
 const usersRoutes = require("../routes/users");
+const memberRoutes = require("../routes/member");
 const app = express();
 
 app.use(cors());
@@ -38,6 +39,7 @@ app.use("/metrics", metricsRouter);
 
 app.use("/users", usersRoutes);
 
+app.use("/member", memberRoutes);
 
 app.listen(PORT, () => {
   console.log(`🚀 API rodando em http://localhost:${PORT}`);
