@@ -42,7 +42,7 @@ router.post("/register", (req, res) => {
   });
 });
 
-// POST /auth/login  -> login de membro ou admin
+// POST /auth/login
 router.post("/login", (req, res) => {
   const { email, password } = req.body || {};
 
@@ -87,12 +87,12 @@ router.post("/login", (req, res) => {
   });
 });
 
-// GET /auth/me  -> checar usuário logado
+// GET /auth/me
 router.get("/me", authRequired, (req, res) => {
   return res.json({ user: req.user });
 });
 
-// POST /auth/create-admin  -> criar o primeiro admin
+// POST /auth/create-admin  -> primeiro admin
 router.post("/create-admin", (req, res) => {
   const { name, email, password } = req.body || {};
 
@@ -147,4 +147,4 @@ router.post("/create-admin", (req, res) => {
   );
 });
 
-module.exports = router;
+module.exports = router; // 👈 IMPORTANTE
