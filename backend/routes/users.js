@@ -7,10 +7,23 @@ const router = express.Router();
 
 /**
  * GET /users
- * Lista todos os usuários (admin)
+ * Lista usuários com filtros e paginação
+ *
+ * Query params:
+ *  - q: busca por nome ou e-mail (LIKE)
+ *  - role: 'admin' | 'member'
+ *  - is_blocked: 'true' | 'false' | '1' | '0'
+ *  - limit (default 50)
+ *  - offset (default 0)
  */
 router.get("/", authRequired, adminOnly, (req, res) => {
-  const sql = `
+  const { q, role, is_blocked, limit: limitStr, offset: offsetStr } =
+    req.query || {};
+
+  const limit = parseInt(limitStr, 10) || 50;
+  const offset = parseInt(offsetStr, 10) || 0;
+
+  let sql = `
     SELECT
       id,
       name,
@@ -18,167 +31,239 @@ router.get("/", authRequired, adminOnly, (req, res) => {
       role,
       is_blocked
     FROM users
-    ORDER BY role DESC, id ASC
+    WHERE 1=1
   `;
+  const params = [];
 
-  db.all(sql, [], (err, rows) => {
+  if (role && (role === "admin" || role === "member")) {
+    sql += " AND role = ?";
+    params.push(role);
+  }
+
+  if (typeof is_blocked === "string") {
+    const norm = is_blocked.toLowerCase();
+    if (["true", "1"].includes(norm)) {
+      sql += " AND is_blocked = 1";
+    } else if (["false", "0"].includes(norm)) {
+      sql += " AND is_blocked = 0";
+    }
+  }
+
+  if (q && String(q).trim() !== "") {
+    const like = `%${q.trim()}%`;
+    sql += " AND (email LIKE ? OR name LIKE ?)";
+    params.push(like, like);
+  }
+
+  sql += `
+    ORDER BY id DESC
+    LIMIT ? OFFSET ?
+  `;
+  params.push(limit, offset);
+
+  db.all(sql, params, (err, rows) => {
     if (err) {
-      console.error("Erro ao listar usuários:", err.message);
+      console.error("[users] Erro ao listar usuários:", err.message);
       return res.status(500).json({ error: "Erro ao listar usuários." });
     }
 
-    const data = rows.map((u) => ({
-      ...u,
-      is_blocked: !!u.is_blocked,
-    }));
-
-    return res.json(data);
+    return res.json({
+      limit,
+      offset,
+      total: rows.length,
+      data: rows,
+    });
   });
 });
 
 /**
  * GET /users/:id
- * Detalhes de um usuário (admin)
+ * Detalhe de um usuário
  */
 router.get("/:id", authRequired, adminOnly, (req, res) => {
   const { id } = req.params;
 
-  const sql = `
-    SELECT
-      id,
-      name,
-      email,
-      role,
-      is_blocked
-    FROM users
-    WHERE id = ?
-    LIMIT 1
-  `;
-  db.get(sql, [id], (err, user) => {
-    if (err) {
-      console.error("Erro ao buscar usuário:", err.message);
-      return res.status(500).json({ error: "Erro ao buscar usuário." });
-    }
-    if (!user) {
-      return res.status(404).json({ error: "Usuário não encontrado." });
-    }
+  db.get(
+    "SELECT id, name, email, role, is_blocked FROM users WHERE id = ?",
+    [id],
+    (err, user) => {
+      if (err) {
+        console.error("[users] Erro ao buscar usuário:", err.message);
+        return res.status(500).json({ error: "Erro ao buscar usuário." });
+      }
+      if (!user) {
+        return res.status(404).json({ error: "Usuário não encontrado." });
+      }
 
-    user.is_blocked = !!user.is_blocked;
-    return res.json(user);
-  });
+      return res.json(user);
+    }
+  );
 });
 
 /**
  * PATCH /users/:id/block
- * Bloqueia um usuário (admin)
+ * Bloqueia usuário (is_blocked = 1)
+ * Não permite bloquear a si mesmo.
  */
 router.patch("/:id/block", authRequired, adminOnly, (req, res) => {
   const { id } = req.params;
-  const targetId = parseInt(id, 10);
+  const currentUserId = req.user?.id;
 
-  if (Number.isNaN(targetId)) {
-    return res.status(400).json({ error: "ID inválido." });
+  if (Number(id) === Number(currentUserId)) {
+    return res.status(400).json({
+      error: "Você não pode bloquear a si mesmo.",
+    });
   }
 
-  // Não deixa bloquear a si mesmo
-  if (targetId === req.user.id) {
-    return res
-      .status(400)
-      .json({ error: "Você não pode bloquear o próprio usuário logado." });
-  }
+  const sql = `
+    UPDATE users
+    SET is_blocked = 1
+    WHERE id = ?
+  `;
 
-  db.get(
-    "SELECT id, role, is_blocked FROM users WHERE id = ?",
-    [targetId],
-    (err, user) => {
-      if (err) {
-        console.error("Erro ao buscar usuário para bloqueio:", err.message);
-        return res.status(500).json({ error: "Erro interno." });
-      }
-      if (!user) {
-        return res.status(404).json({ error: "Usuário não encontrado." });
-      }
-
-      // Opcional: não bloquear admins
-      if (user.role === "admin") {
-        return res.status(403).json({
-          error: "Não é permitido bloquear usuários administradores.",
-        });
-      }
-
-      if (user.is_blocked) {
-        return res
-          .status(400)
-          .json({ error: "Este usuário já está bloqueado." });
-      }
-
-      db.run(
-        "UPDATE users SET is_blocked = 1 WHERE id = ?",
-        [targetId],
-        function (err2) {
-          if (err2) {
-            console.error("Erro ao bloquear usuário:", err2.message);
-            return res
-              .status(500)
-              .json({ error: "Erro ao bloquear usuário." });
-          }
-
-          return res.json({ id: targetId, is_blocked: true });
-        }
-      );
+  db.run(sql, [id], function (err) {
+    if (err) {
+      console.error("[users] Erro ao bloquear usuário:", err.message);
+      return res.status(500).json({ error: "Erro ao bloquear usuário." });
     }
-  );
+
+    if (this.changes === 0) {
+      return res.status(404).json({ error: "Usuário não encontrado." });
+    }
+
+    return res.json({ id: Number(id), is_blocked: true });
+  });
 });
 
 /**
  * PATCH /users/:id/unblock
- * Desbloqueia um usuário (admin)
+ * Desbloqueia usuário (is_blocked = 0)
  */
 router.patch("/:id/unblock", authRequired, adminOnly, (req, res) => {
   const { id } = req.params;
-  const targetId = parseInt(id, 10);
 
-  if (Number.isNaN(targetId)) {
-    return res.status(400).json({ error: "ID inválido." });
+  const sql = `
+    UPDATE users
+    SET is_blocked = 0
+    WHERE id = ?
+  `;
+
+  db.run(sql, [id], function (err) {
+    if (err) {
+      console.error("[users] Erro ao desbloquear usuário:", err.message);
+      return res.status(500).json({ error: "Erro ao desbloquear usuário." });
+    }
+
+    if (this.changes === 0) {
+      return res.status(404).json({ error: "Usuário não encontrado." });
+    }
+
+    return res.json({ id: Number(id), is_blocked: false });
+  });
+});
+
+/**
+ * PATCH /users/:id/role
+ * Atualiza a role do usuário: 'admin' ou 'member'
+ * Regras:
+ *  - apenas admin pode chamar
+ *  - não pode remover o próprio admin (se tentar mudar sua role para member)
+ *  - não pode deixar o sistema sem nenhum admin
+ */
+router.patch("/:id/role", authRequired, adminOnly, (req, res) => {
+  const { id } = req.params;
+  const { role } = req.body || {};
+  const currentUserId = req.user?.id;
+
+  if (!role || !["admin", "member"].includes(role)) {
+    return res.status(400).json({
+      error: "Role inválida. Use 'admin' ou 'member'.",
+    });
   }
 
+  // Se estiver tentando mudar sua própria role para algo diferente de admin, bloqueia
+  if (Number(id) === Number(currentUserId) && role !== "admin") {
+    return res.status(400).json({
+      error: "Você não pode remover seu próprio acesso de administrador.",
+    });
+  }
+
+  // Primeiro busca o usuário alvo
   db.get(
-    "SELECT id, is_blocked FROM users WHERE id = ?",
-    [targetId],
-    (err, user) => {
+    "SELECT id, role FROM users WHERE id = ?",
+    [id],
+    (err, userTarget) => {
       if (err) {
-        console.error("Erro ao buscar usuário para desbloqueio:", err.message);
-        return res.status(500).json({ error: "Erro interno." });
+        console.error("[users] Erro ao buscar usuário para atualizar role:", err.message);
+        return res
+          .status(500)
+          .json({ error: "Erro ao buscar usuário para atualização." });
       }
-      if (!user) {
+
+      if (!userTarget) {
         return res.status(404).json({ error: "Usuário não encontrado." });
       }
 
-      if (!user.is_blocked) {
-        return res
-          .status(400)
-          .json({ error: "Este usuário já está desbloqueado." });
-      }
-
-      db.run(
-        "UPDATE users SET is_blocked = 0 WHERE id = ?",
-        [targetId],
-        function (err2) {
-          if (err2) {
+      // Se ele é admin hoje e queremos tirar o admin, checa se não é o último admin
+      if (userTarget.role === "admin" && role !== "admin") {
+        const sqlAdmins = `
+          SELECT COUNT(*) AS total_admins
+          FROM users
+          WHERE role = 'admin'
+        `;
+        db.get(sqlAdmins, [], (errAdmins, rowAdmins) => {
+          if (errAdmins) {
             console.error(
-              "Erro ao desbloquear usuário:",
-              err2.message
+              "[users] Erro ao contar admins:",
+              errAdmins.message
             );
             return res
               .status(500)
-              .json({ error: "Erro ao desbloquear usuário." });
+              .json({ error: "Erro ao validar admins existentes." });
           }
 
-          return res.json({ id: targetId, is_blocked: false });
-        }
-      );
+          const totalAdmins = rowAdmins?.total_admins || 0;
+          if (totalAdmins <= 1) {
+            return res.status(400).json({
+              error:
+                "Não é possível remover o último administrador do sistema.",
+            });
+          }
+
+          // Agora pode atualizar a role
+          updateUserRole(id, role, res);
+        });
+      } else {
+        // Caso comum: apenas atualiza a role
+        updateUserRole(id, role, res);
+      }
     }
   );
 });
+
+function updateUserRole(id, role, res) {
+  const sql = `
+    UPDATE users
+    SET role = ?
+    WHERE id = ?
+  `;
+  db.run(sql, [role, id], function (err) {
+    if (err) {
+      console.error("[users] Erro ao atualizar role do usuário:", err.message);
+      return res
+        .status(500)
+        .json({ error: "Erro ao atualizar role do usuário." });
+    }
+
+    if (this.changes === 0) {
+      return res.status(404).json({ error: "Usuário não encontrado." });
+    }
+
+    return res.json({
+      id: Number(id),
+      role,
+    });
+  });
+}
 
 module.exports = router;

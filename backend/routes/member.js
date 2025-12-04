@@ -6,6 +6,22 @@ const { authRequired } = require("../middleware/auth");
 const router = express.Router();
 
 /**
+ * Helper de filtro de data (start/end em YYYY-MM-DD)
+ */
+function buildDateFilter(column, start, end, params) {
+  let clause = "";
+  if (start) {
+    clause += ` AND date(${column}) >= date(?)`;
+    params.push(start);
+  }
+  if (end) {
+    clause += ` AND date(${column}) <= date(?)`;
+    params.push(end);
+  }
+  return clause;
+}
+
+/**
  * GET /member/downloads
  * Lista os downloads do usuário logado.
  *
@@ -128,6 +144,143 @@ router.get("/stats", authRequired, (req, res) => {
         }));
 
         return res.json(stats);
+      });
+    });
+  });
+});
+
+/**
+ * GET /member/views
+ * Histórico de visualizações de artigos do usuário logado.
+ *
+ * Query params:
+ *  - start (YYYY-MM-DD, opcional)
+ *  - end   (YYYY-MM-DD, opcional)
+ *  - limit (default 50)
+ *  - offset (default 0)
+ */
+router.get("/views", authRequired, (req, res) => {
+  const userId = req.user.id;
+
+  const { start, end, limit: limitStr, offset: offsetStr } = req.query || {};
+  const limit = parseInt(limitStr, 10) || 50;
+  const offset = parseInt(offsetStr, 10) || 0;
+
+  let sql = `
+    SELECT
+      v.id,
+      v.viewed_at,
+      a.id AS artigo_id,
+      a.title AS artigo_titulo,
+      a.segment AS segmento
+    FROM article_views v
+    LEFT JOIN articles a ON v.article_id = a.id
+    WHERE v.user_id = ?
+  `;
+  const params = [userId];
+
+  sql += buildDateFilter("v.viewed_at", start, end, params);
+
+  sql += `
+    ORDER BY v.viewed_at DESC
+    LIMIT ? OFFSET ?
+  `;
+  params.push(limit, offset);
+
+  db.all(sql, params, (err, rows) => {
+    if (err) {
+      console.error("[member] Erro ao listar views do usuário:", err.message);
+      return res
+        .status(500)
+        .json({ error: "Erro ao buscar views do usuário." });
+    }
+
+    return res.json({
+      user_id: userId,
+      limit,
+      offset,
+      total: rows.length,
+      data: rows,
+    });
+  });
+});
+
+/**
+ * GET /member/summary
+ *
+ * Resumo pessoal do usuário:
+ *  - downloads: total, últimos 30 dias, 7 dias, hoje
+ *  - views: total, últimos 30 dias, 7 dias, hoje
+ */
+router.get("/summary", authRequired, (req, res) => {
+  const userId = req.user.id;
+
+  const result = {
+    user_id: userId,
+    downloads: null,
+    views: null,
+  };
+
+  db.serialize(() => {
+    // Downloads do usuário
+    const sqlDownloads = `
+      SELECT
+        COUNT(*) AS total_all_time,
+        SUM(CASE WHEN date(downloaded_at) >= date('now', '-30 day') THEN 1 ELSE 0 END) AS last_30_days,
+        SUM(CASE WHEN date(downloaded_at) >= date('now', '-7 day') THEN 1 ELSE 0 END) AS last_7_days,
+        SUM(CASE WHEN date(downloaded_at) = date('now') THEN 1 ELSE 0 END) AS today
+      FROM downloads
+      WHERE user_id = ?
+    `;
+
+    db.get(sqlDownloads, [userId], (errDw, rowDw) => {
+      if (errDw) {
+        console.error(
+          "[member] Erro ao buscar resumo de downloads do usuário:",
+          errDw.message
+        );
+        return res
+          .status(500)
+          .json({ error: "Erro ao buscar resumo de downloads." });
+      }
+
+      result.downloads = {
+        total_all_time: rowDw?.total_all_time || 0,
+        last_30_days: rowDw?.last_30_days || 0,
+        last_7_days: rowDw?.last_7_days || 0,
+        today: rowDw?.today || 0,
+      };
+
+      // Views do usuário
+      const sqlViews = `
+        SELECT
+          COUNT(*) AS total_all_time,
+          SUM(CASE WHEN date(viewed_at) >= date('now', '-30 day') THEN 1 ELSE 0 END) AS last_30_days,
+          SUM(CASE WHEN date(viewed_at) >= date('now', '-7 day') THEN 1 ELSE 0 END) AS last_7_days,
+          SUM(CASE WHEN date(viewed_at) = date('now') THEN 1 ELSE 0 END) AS today
+        FROM article_views
+        WHERE user_id = ?
+      `;
+
+      db.get(sqlViews, [userId], (errVw, rowVw) => {
+        if (errVw) {
+          console.error(
+            "[member] Erro ao buscar resumo de views do usuário:",
+            errVw.message
+          );
+          return res
+            .status(500)
+            .json({ error: "Erro ao buscar resumo de views." });
+        }
+
+        result.views = {
+          total_all_time: rowVw?.total_all_time || 0,
+          last_30_days: rowVw?.last_30_days || 0,
+          last_7_days: rowVw?.last_7_days || 0,
+          today: rowVw?.today || 0,
+        };
+
+        return res.json(result);
       });
     });
   });
