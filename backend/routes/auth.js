@@ -5,6 +5,7 @@ const jwt = require("jsonwebtoken");
 const { db } = require("../db/db");
 const { JWT_SECRET } = require("../config/env");
 const { authRequired } = require("../middleware/auth");
+const convertkit = require("../services/convertkit");
 
 const router = express.Router();
 
@@ -31,6 +32,15 @@ router.post("/register", (req, res) => {
         return res.status(409).json({ error: "E-mail já cadastrado." });
       }
       return res.status(500).json({ error: "Erro ao registrar usuário." });
+    }
+
+    // Dispara integração com ConvertKit de forma assíncrona (não bloqueia resposta)
+    if (email) {
+      convertkit
+        .subscribeOnRegister({ email, name })
+        .catch((e) =>
+          console.error("[ConvertKit] falha ao inscrever no registro:", e)
+        );
     }
 
     return res.status(201).json({
@@ -65,9 +75,9 @@ router.post("/login", (req, res) => {
 
     // Bloqueado não pode logar
     if (user.is_blocked) {
-      return res
-        .status(403)
-        .json({ error: "Este usuário está bloqueado. Contate o administrador." });
+      return res.status(403).json({
+        error: "Este usuário está bloqueado. Contate o administrador.",
+      });
     }
 
     const ok = bcrypt.compareSync(password, user.password_hash);

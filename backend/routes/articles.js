@@ -19,9 +19,26 @@ function getClientIp(req) {
 }
 
 /**
+ * Tenta extrair user_id do token, se houver.
+ * Não lança erro se o token estiver inválido.
+ */
+function getUserIdFromAuthHeader(req) {
+  const authHeader = req.headers.authorization || "";
+  if (!authHeader.startsWith("Bearer ")) return { userId: null, email: null };
+
+  const token = authHeader.slice(7);
+  try {
+    const payload = jwt.verify(token, JWT_SECRET);
+    return { userId: payload.id || null, email: payload.email || null };
+  } catch (err) {
+    console.warn("[articles] Token inválido (tratado como visitante).");
+    return { userId: null, email: null };
+  }
+}
+
+/**
  * GET /articles
- * Lista apenas artigos publicados (uso público),
- * incluindo contagem de visualizações (views_count).
+ * Lista apenas artigos publicados (uso público) com views_count
  */
 router.get("/", (req, res) => {
   const sql = `
@@ -34,13 +51,12 @@ router.get("/", (req, res) => {
       a.is_published,
       a.created_at,
       a.updated_at,
-      COALESCE(v.views_count, 0) AS views_count
+      (
+        SELECT COUNT(*)
+        FROM article_views v
+        WHERE v.article_id = a.id
+      ) AS views_count
     FROM articles a
-    LEFT JOIN (
-      SELECT article_id, COUNT(*) AS views_count
-      FROM article_views
-      GROUP BY article_id
-    ) v ON v.article_id = a.id
     WHERE a.is_published = 1
     ORDER BY a.created_at DESC
   `;
@@ -55,10 +71,14 @@ router.get("/", (req, res) => {
 
 /**
  * GET /articles/:id
- * Retorna artigo publicado + contagem de views.
+ * Busca artigo publicado + registra visualização em article_views
  */
 router.get("/:id", (req, res) => {
   const { id } = req.params;
+  const { userId } = getUserIdFromAuthHeader(req);
+  const ip = getClientIp(req);
+  const userAgent = req.headers["user-agent"] || null;
+
   const sql = `
     SELECT
       a.id,
@@ -69,31 +89,39 @@ router.get("/:id", (req, res) => {
       a.is_published,
       a.created_at,
       a.updated_at,
-      COALESCE(v.views_count, 0) AS views_count
+      (
+        SELECT COUNT(*)
+        FROM article_views v
+        WHERE v.article_id = a.id
+      ) AS views_count
     FROM articles a
-    LEFT JOIN (
-      SELECT article_id, COUNT(*) AS views_count
-      FROM article_views
-      GROUP BY article_id
-    ) v ON v.article_id = a.id
     WHERE a.id = ? AND a.is_published = 1
     LIMIT 1
   `;
-  db.get(sql, [id], (err, row) => {
+  db.get(sql, [id], (err, article) => {
     if (err) {
       console.error("Erro ao buscar artigo:", err.message);
       return res.status(500).json({ error: "Erro ao buscar artigo." });
     }
-    if (!row) {
+    if (!article) {
       return res.status(404).json({ error: "Artigo não encontrado." });
     }
-    return res.json(row);
+
+    // Registra visualização de forma assíncrona (não bloqueia resposta)
+    const insertView = `
+      INSERT INTO article_views (article_id, user_id, ip, user_agent, viewed_at)
+      VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)
+    `;
+    db.run(insertView, [article.id, userId, ip, userAgent], (viewErr) => {
+      if (viewErr) {
+        console.error("Erro ao registrar visualização de artigo:", viewErr.message);
+      }
+      // mesmo com erro de log, ainda retornamos o artigo
+      return res.json(article);
+    });
   });
 });
 
-/**
- * Função utilitária para gerar slug a partir do título
- */
 function slugify(text) {
   return String(text || "")
     .toLowerCase()
@@ -105,7 +133,6 @@ function slugify(text) {
 
 /**
  * POST /articles (admin)
- * Cria novo artigo
  */
 router.post("/", authRequired, adminOnly, (req, res) => {
   const { title, segment, content, is_published } = req.body || {};
@@ -147,7 +174,6 @@ router.post("/", authRequired, adminOnly, (req, res) => {
 
 /**
  * PUT /articles/:id (admin)
- * Atualiza artigo existente
  */
 router.put("/:id", authRequired, adminOnly, (req, res) => {
   const { id } = req.params;
@@ -193,7 +219,9 @@ router.put("/:id", authRequired, adminOnly, (req, res) => {
             error: "Já existe um artigo com um slug gerado a partir desse título.",
           });
         }
-        return res.status(500).json({ error: "Erro ao atualizar artigo." });
+        return res
+          .status(500)
+          .json({ error: "Erro ao atualizar artigo." });
       }
 
       return res.json({
@@ -229,70 +257,4 @@ router.delete("/:id", authRequired, adminOnly, (req, res) => {
   });
 });
 
-/**
- * POST /articles/:id/view
- * Registra visualização de artigo (pageview)
- *
- * - Não exige login
- * - Se tiver token Bearer, tenta associar ao user_id
- * - Registra ip, user_agent, viewed_at
- */
-router.post("/:id/view", (req, res) => {
-  const { id } = req.params;
-
-  const articleId = parseInt(id, 10);
-  if (Number.isNaN(articleId)) {
-    return res.status(400).json({ error: "ID de artigo inválido." });
-  }
-
-  // Verifica se o artigo existe e está publicado
-  db.get(
-    "SELECT id FROM articles WHERE id = ? AND is_published = 1",
-    [articleId],
-    (err, article) => {
-      if (err) {
-        console.error("Erro ao verificar artigo:", err.message);
-        return res.status(500).json({ error: "Erro interno." });
-      }
-      if (!article) {
-        return res.status(404).json({ error: "Artigo não encontrado." });
-      }
-
-      // Tenta pegar user do token (se tiver)
-      let userId = null;
-      const authHeader = req.headers.authorization || "";
-      if (authHeader.startsWith("Bearer ")) {
-        const token = authHeader.slice(7);
-        try {
-          const payload = jwt.verify(token, JWT_SECRET);
-          userId = payload.id;
-        } catch (errJwt) {
-          console.warn(
-            "Token inválido em registro de view (tratado como visitante)."
-          );
-        }
-      }
-
-      const ip = getClientIp(req);
-      const userAgent = req.headers["user-agent"] || null;
-
-      const sqlInsert = `
-        INSERT INTO article_views (article_id, user_id, ip, user_agent, viewed_at)
-        VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)
-      `;
-      db.run(sqlInsert, [articleId, userId, ip, userAgent], function (err2) {
-        if (err2) {
-          console.error("Erro ao registrar view de artigo:", err2.message);
-          return res
-            .status(500)
-            .json({ error: "Erro ao registrar visualização." });
-        }
-
-        // Não precisa retornar dado complexo, só confirmação
-        return res.status(201).json({ success: true });
-      });
-    }
-  );
-});
-
-module.exports = router; // 👈 IMPORTANTE
+module.exports = router;

@@ -8,6 +8,7 @@ const jwt = require("jsonwebtoken");
 const { db } = require("../db/db");
 const { authRequired, adminOnly } = require("../middleware/auth");
 const { JWT_SECRET } = require("../config/env");
+const convertkit = require("../services/convertkit");
 
 const router = express.Router();
 
@@ -146,25 +147,40 @@ router.get("/", authRequired, adminOnly, (req, res) => {
  *    members   -> precisa estar logado (user_id)
  * - Registra em downloads:
  *    pdf_id, user_id (se tiver), ip, user_agent, data/hora
+ * - Integra com ConvertKit (quando usuário logado e config presente)
  */
 router.get("/:id/download", async (req, res) => {
   const { id } = req.params;
 
   // Tenta identificar usuário a partir do token, se houver
   let userId = null;
+  let userEmail = null;
+
   const authHeader = req.headers.authorization || "";
   if (authHeader.startsWith("Bearer ")) {
     const token = authHeader.slice(7);
     try {
       const payload = jwt.verify(token, JWT_SECRET);
       userId = payload.id;
+      userEmail = payload.email || null;
     } catch (err) {
       // Se o token for inválido, só ignoramos (visitante)
       console.warn("Token inválido em download (tratado como visitante).");
     }
   }
 
-  db.get("SELECT * FROM pdfs WHERE id = ?", [id], (err, pdf) => {
+  const sqlPdf = `
+    SELECT
+      p.*,
+      a.title AS article_title,
+      a.segment AS article_segment
+    FROM pdfs p
+    LEFT JOIN articles a ON p.article_id = a.id
+    WHERE p.id = ?
+    LIMIT 1
+  `;
+
+  db.get(sqlPdf, [id], (err, pdf) => {
     if (err) {
       console.error("Erro ao buscar PDF:", err.message);
       return res.status(500).json({ error: "Erro ao buscar PDF." });
@@ -199,17 +215,28 @@ router.get("/:id/download", async (req, res) => {
       INSERT INTO downloads (pdf_id, user_id, ip, user_agent, downloaded_at)
       VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)
     `;
-    db.run(
-      insertLog,
-      [pdf.id, userId, ip, userAgent],
-      (logErr) => {
-        if (logErr) {
-          console.error("Erro ao registrar download:", logErr.message);
-        }
-        // Mesmo se der erro no log, ainda permitimos o download
-        res.download(filePath, pdf.original_name || "arquivo.pdf");
+    db.run(insertLog, [pdf.id, userId, ip, userAgent], (logErr) => {
+      if (logErr) {
+        console.error("Erro ao registrar download:", logErr.message);
       }
-    );
+
+      // Integração ConvertKit: se usuário logado e e-mail disponível
+      if (userEmail) {
+        convertkit
+          .tagDownload({
+            email: userEmail,
+            pdfName: pdf.original_name,
+            articleTitle: pdf.article_title || null,
+            segment: pdf.article_segment || null,
+          })
+          .catch((e) =>
+            console.error("[ConvertKit] falha ao marcar download:", e)
+          );
+      }
+
+      // Mesmo se der erro no log ou no ConvertKit, ainda permitimos o download
+      res.download(filePath, pdf.original_name || "arquivo.pdf");
+    });
   });
 });
 
