@@ -7,121 +7,56 @@ const { authRequired, adminOnly } = require("../middleware/auth");
 const router = express.Router();
 
 /**
- * Helper: monta cláusula WHERE e parâmetros
- * para filtrar métricas de downloads.
- *
- * Filtros aceitos via query string:
- *  - start_date (YYYY-MM-DD)
- *  - end_date   (YYYY-MM-DD)
- *  - segmento   (string exata de a.segment)
- *  - tipo_usuario: 'membro' | 'visitante' | 'todos'
- *  - pdf_id
- *  - artigo_id
+ * Helper de filtro de data (start/end em YYYY-MM-DD)
  */
-function buildDownloadsFilter(query) {
-  const where = [];
-  const params = [];
-
-  if (query.start_date) {
-    where.push("DATE(d.downloaded_at) >= DATE(?)");
-    params.push(query.start_date);
+function buildDateFilter(column, start, end, params) {
+  let clause = "";
+  if (start) {
+    clause += ` AND date(${column}) >= date(?)`;
+    params.push(start);
   }
-
-  if (query.end_date) {
-    where.push("DATE(d.downloaded_at) <= DATE(?)");
-    params.push(query.end_date);
+  if (end) {
+    clause += ` AND date(${column}) <= date(?)`;
+    params.push(end);
   }
-
-  if (query.segmento) {
-    where.push("a.segment = ?");
-    params.push(query.segmento);
-  }
-
-  if (query.tipo_usuario === "membro") {
-    where.push("d.user_id IS NOT NULL");
-  } else if (query.tipo_usuario === "visitante") {
-    where.push("d.user_id IS NULL");
-  }
-
-  if (query.pdf_id) {
-    where.push("d.pdf_id = ?");
-    params.push(query.pdf_id);
-  }
-
-  if (query.artigo_id) {
-    where.push("a.id = ?");
-    params.push(query.artigo_id);
-  }
-
-  const whereClause = where.length ? " WHERE " + where.join(" AND ") : "";
-  return { whereClause, params };
+  return clause;
 }
 
-/**
- * Helper: monta cláusula WHERE e parâmetros
- * para filtrar métricas de views.
- *
- * Filtros aceitos via query string:
- *  - start_date (YYYY-MM-DD)
- *  - end_date   (YYYY-MM-DD)
- *  - segmento   (a.segment)
- *  - tipo_usuario: 'membro' | 'visitante' | 'todos'
- *  - artigo_id
- */
-function buildViewsFilter(query) {
-  const where = [];
-  const params = [];
-
-  if (query.start_date) {
-    where.push("DATE(v.viewed_at) >= DATE(?)");
-    params.push(query.start_date);
-  }
-
-  if (query.end_date) {
-    where.push("DATE(v.viewed_at) <= DATE(?)");
-    params.push(query.end_date);
-  }
-
-  if (query.segmento) {
-    where.push("a.segment = ?");
-    params.push(query.segmento);
-  }
-
-  if (query.tipo_usuario === "membro") {
-    where.push("v.user_id IS NOT NULL");
-  } else if (query.tipo_usuario === "visitante") {
-    where.push("v.user_id IS NULL");
-  }
-
-  if (query.artigo_id) {
-    where.push("a.id = ?");
-    params.push(query.artigo_id);
-  }
-
-  const whereClause = where.length ? " WHERE " + where.join(" AND ") : "";
-  return { whereClause, params };
-}
+/* ========================================================================== */
+/*                          MÉTRICAS DE DOWNLOADS                             */
+/* ========================================================================== */
 
 /**
  * GET /metrics/downloads
- * Lista dados de downloads em JSON (para o painel),
- * com filtros opcionais.
  *
- * Query params:
- *  - start_date, end_date
- *  - segmento
- *  - tipo_usuario: 'membro' | 'visitante' | 'todos'
- *  - pdf_id
- *  - artigo_id
- *  - limit (default 500)
+ * Lista detalhada de downloads, com filtros.
+ *
+ * Query:
+ *  - start (YYYY-MM-DD, opcional)
+ *  - end   (YYYY-MM-DD, opcional)
+ *  - segmento (string, opcional)
+ *  - tipo_usuario: 'member' | 'visitor' (opcional)
+ *  - article_id (opcional)
+ *  - pdf_id (opcional)
+ *  - limit (default 100)
  *  - offset (default 0)
  */
 router.get("/downloads", authRequired, adminOnly, (req, res) => {
-  const { whereClause, params } = buildDownloadsFilter(req.query);
-  const limit = parseInt(req.query.limit, 10) || 500;
-  const offset = parseInt(req.query.offset, 10) || 0;
+  const {
+    start,
+    end,
+    segmento,
+    tipo_usuario,
+    article_id,
+    pdf_id,
+    limit: limitStr,
+    offset: offsetStr,
+  } = req.query || {};
 
-  const sql = `
+  const limit = parseInt(limitStr, 10) || 100;
+  const offset = parseInt(offsetStr, 10) || 0;
+
+  let sql = `
     SELECT
       d.id,
       d.downloaded_at,
@@ -131,35 +66,58 @@ router.get("/downloads", authRequired, adminOnly, (req, res) => {
       CASE WHEN d.user_id IS NULL THEN 'visitante' ELSE 'membro' END AS tipo_usuario,
       p.id AS pdf_id,
       p.original_name AS pdf_nome,
+      p.access_rule,
       a.id AS artigo_id,
       a.title AS artigo_titulo,
       a.segment AS segmento
     FROM downloads d
-    LEFT JOIN users u    ON d.user_id = u.id
-    LEFT JOIN pdfs p     ON d.pdf_id = p.id
+    LEFT JOIN users u   ON d.user_id = u.id
+    LEFT JOIN pdfs p    ON d.pdf_id = p.id
     LEFT JOIN articles a ON p.article_id = a.id
-    ${whereClause}
+    WHERE 1=1
+  `;
+
+  const params = [];
+
+  // filtros
+  sql += buildDateFilter("d.downloaded_at", start, end, params);
+
+  if (segmento && String(segmento).trim() !== "") {
+    sql += " AND a.segment = ?";
+    params.push(segmento.trim());
+  }
+
+  if (tipo_usuario === "member") {
+    sql += " AND d.user_id IS NOT NULL";
+  } else if (tipo_usuario === "visitor") {
+    sql += " AND d.user_id IS NULL";
+  }
+
+  if (article_id) {
+    sql += " AND a.id = ?";
+    params.push(article_id);
+  }
+
+  if (pdf_id) {
+    sql += " AND p.id = ?";
+    params.push(pdf_id);
+  }
+
+  sql += `
     ORDER BY d.downloaded_at DESC
     LIMIT ? OFFSET ?
   `;
+  params.push(limit, offset);
 
-  db.all(sql, [...params, limit, offset], (err, rows) => {
+  db.all(sql, params, (err, rows) => {
     if (err) {
-      console.error("Erro ao buscar lista de downloads:", err.message);
+      console.error("[metrics] Erro ao buscar downloads:", err.message);
       return res
         .status(500)
-        .json({ error: "Erro ao buscar lista de downloads." });
+        .json({ error: "Erro ao buscar métricas de downloads." });
     }
 
     return res.json({
-      filters: {
-        start_date: req.query.start_date || null,
-        end_date: req.query.end_date || null,
-        segmento: req.query.segmento || null,
-        tipo_usuario: req.query.tipo_usuario || "todos",
-        pdf_id: req.query.pdf_id || null,
-        artigo_id: req.query.artigo_id || null,
-      },
       limit,
       offset,
       total: rows.length,
@@ -169,14 +127,150 @@ router.get("/downloads", authRequired, adminOnly, (req, res) => {
 });
 
 /**
+ * GET /metrics/downloads/summary
+ *
+ * Resumo geral de downloads:
+ *  - total_downloads
+ *  - total_visitantes
+ *  - total_membros
+ *  - downloads_por_segmento (TOP 10)
+ *  - top_pdfs (TOP 10)
+ */
+router.get("/downloads/summary", authRequired, adminOnly, (req, res) => {
+  const { start, end } = req.query || {};
+
+  const result = {
+    total_downloads: 0,
+    total_visitantes: 0,
+    total_membros: 0,
+    por_segmento: [],
+    top_pdfs: [],
+  };
+
+  db.serialize(() => {
+    // Bloco 1: contagem geral
+    let sqlResumo = `
+      SELECT
+        COUNT(*) AS total_downloads,
+        SUM(CASE WHEN d.user_id IS NULL THEN 1 ELSE 0 END) AS total_visitantes,
+        SUM(CASE WHEN d.user_id IS NOT NULL THEN 1 ELSE 0 END) AS total_membros
+      FROM downloads d
+      LEFT JOIN pdfs p    ON d.pdf_id = p.id
+      LEFT JOIN articles a ON p.article_id = a.id
+      WHERE 1=1
+    `;
+    const paramsResumo = [];
+
+    sqlResumo += buildDateFilter("d.downloaded_at", start, end, paramsResumo);
+
+    db.get(sqlResumo, paramsResumo, (errResumo, rowResumo) => {
+      if (errResumo) {
+        console.error(
+          "[metrics] Erro ao buscar resumo de downloads:",
+          errResumo.message
+        );
+        return res
+          .status(500)
+          .json({ error: "Erro ao buscar resumo de downloads." });
+      }
+
+      result.total_downloads = rowResumo?.total_downloads || 0;
+      result.total_visitantes = rowResumo?.total_visitantes || 0;
+      result.total_membros = rowResumo?.total_membros || 0;
+
+      // Bloco 2: por segmento
+      let sqlSegmento = `
+        SELECT
+          COALESCE(a.segment, 'Sem segmento') AS segmento,
+          COUNT(*) AS total
+        FROM downloads d
+        LEFT JOIN pdfs p    ON d.pdf_id = p.id
+        LEFT JOIN articles a ON p.article_id = a.id
+        WHERE 1=1
+      `;
+      const paramsSeg = [];
+      sqlSegmento += buildDateFilter("d.downloaded_at", start, end, paramsSeg);
+      sqlSegmento += `
+        GROUP BY COALESCE(a.segment, 'Sem segmento')
+        ORDER BY total DESC
+        LIMIT 10
+      `;
+
+      db.all(sqlSegmento, paramsSeg, (errSeg, rowsSeg) => {
+        if (errSeg) {
+          console.error(
+            "[metrics] Erro ao buscar downloads por segmento:",
+            errSeg.message
+          );
+          return res.status(500).json({
+            error: "Erro ao buscar downloads por segmento.",
+          });
+        }
+
+        result.por_segmento = rowsSeg.map((r) => ({
+          segmento: r.segmento,
+          total: r.total,
+        }));
+
+        // Bloco 3: top PDFs
+        let sqlTopPdfs = `
+          SELECT
+            p.id AS pdf_id,
+            p.original_name AS pdf_nome,
+            COUNT(*) AS total
+          FROM downloads d
+          LEFT JOIN pdfs p ON d.pdf_id = p.id
+          WHERE 1=1
+        `;
+        const paramsTop = [];
+        sqlTopPdfs += buildDateFilter(
+          "d.downloaded_at",
+          start,
+          end,
+          paramsTop
+        );
+        sqlTopPdfs += `
+          GROUP BY p.id, p.original_name
+          ORDER BY total DESC
+          LIMIT 10
+        `;
+
+        db.all(sqlTopPdfs, paramsTop, (errTop, rowsTop) => {
+          if (errTop) {
+            console.error(
+              "[metrics] Erro ao buscar top PDFs:",
+              errTop.message
+            );
+            return res.status(500).json({
+              error: "Erro ao buscar top PDFs.",
+            });
+          }
+
+          result.top_pdfs = rowsTop.map((r) => ({
+            pdf_id: r.pdf_id,
+            pdf_nome: r.pdf_nome,
+            total: r.total,
+          }));
+
+          return res.json(result);
+        });
+      });
+    });
+  });
+});
+
+/**
  * GET /metrics/downloads/export
- * Exporta planilha XLSX com dados de downloads,
- * usando os mesmos filtros de /metrics/downloads.
+ * Exporta planilha XLSX com dados de downloads
+ *
+ * Query:
+ *  - start (YYYY-MM-DD, opcional)
+ *  - end   (YYYY-MM-DD, opcional)
  */
 router.get("/downloads/export", authRequired, adminOnly, (req, res) => {
-  const { whereClause, params } = buildDownloadsFilter(req.query);
+  const { start, end } = req.query || {};
 
-  const sql = `
+  let sql = `
     SELECT
       d.id,
       d.downloaded_at,
@@ -188,10 +282,16 @@ router.get("/downloads/export", authRequired, adminOnly, (req, res) => {
       a.title AS artigo_titulo,
       a.segment AS segmento
     FROM downloads d
-    LEFT JOIN users u    ON d.user_id = u.id
-    LEFT JOIN pdfs p     ON d.pdf_id = p.id
+    LEFT JOIN users u   ON d.user_id = u.id
+    LEFT JOIN pdfs p    ON d.pdf_id = p.id
     LEFT JOIN articles a ON p.article_id = a.id
-    ${whereClause}
+    WHERE 1=1
+  `;
+  const params = [];
+
+  sql += buildDateFilter("d.downloaded_at", start, end, params);
+
+  sql += `
     ORDER BY d.downloaded_at DESC
   `;
 
@@ -237,145 +337,39 @@ router.get("/downloads/export", authRequired, adminOnly, (req, res) => {
   });
 });
 
-/**
- * GET /metrics/downloads/summary
- * Resumo geral para o dashboard:
- *  - total_downloads
- *  - total_membros
- *  - total_visitantes
- *  - downloads_por_segmento
- *  - top_pdfs (TOP 10)
- */
-router.get("/downloads/summary", authRequired, adminOnly, (req, res) => {
-  const { whereClause, params } = buildDownloadsFilter(req.query);
-
-  const summary = {
-    filters: {
-      start_date: req.query.start_date || null,
-      end_date: req.query.end_date || null,
-      segmento: req.query.segmento || null,
-      tipo_usuario: req.query.tipo_usuario || "todos",
-      pdf_id: req.query.pdf_id || null,
-      artigo_id: req.query.artigo_id || null,
-    },
-    resumo: null,
-    por_segmento: [],
-    top_pdfs: [],
-  };
-
-  db.serialize(() => {
-    const sqlResumo = `
-      SELECT
-        COUNT(*) AS total_downloads,
-        SUM(CASE WHEN d.user_id IS NULL THEN 1 ELSE 0 END) AS total_visitantes,
-        SUM(CASE WHEN d.user_id IS NULL THEN 0 ELSE 1 END) AS total_membros
-      FROM downloads d
-      LEFT JOIN pdfs p     ON d.pdf_id = p.id
-      LEFT JOIN articles a ON p.article_id = a.id
-      ${whereClause}
-    `;
-
-    db.get(sqlResumo, params, (err, row) => {
-      if (err) {
-        console.error("Erro ao buscar resumo de downloads:", err.message);
-        return res
-          .status(500)
-          .json({ error: "Erro ao buscar resumo de downloads." });
-      }
-
-      summary.resumo = {
-        total_downloads: row?.total_downloads || 0,
-        total_visitantes: row?.total_visitantes || 0,
-        total_membros: row?.total_membros || 0,
-      };
-
-      const sqlSegmento = `
-        SELECT
-          COALESCE(a.segment, 'Sem segmento') AS segmento,
-          COUNT(*) AS total
-        FROM downloads d
-        LEFT JOIN pdfs p     ON d.pdf_id = p.id
-        LEFT JOIN articles a ON p.article_id = a.id
-        ${whereClause}
-        GROUP BY COALESCE(a.segment, 'Sem segmento')
-        ORDER BY total DESC
-      `;
-
-      db.all(sqlSegmento, params, (err2, rowsSeg) => {
-        if (err2) {
-          console.error(
-            "Erro ao buscar downloads por segmento:",
-            err2.message
-          );
-          return res.status(500).json({
-            error: "Erro ao buscar downloads por segmento.",
-          });
-        }
-
-        summary.por_segmento = rowsSeg.map((r) => ({
-          segmento: r.segmento,
-          total: r.total,
-        }));
-
-        const sqlTopPdfs = `
-          SELECT
-            p.id AS pdf_id,
-            p.original_name AS pdf_nome,
-            COUNT(*) AS total
-          FROM downloads d
-          LEFT JOIN pdfs p     ON d.pdf_id = p.id
-          LEFT JOIN articles a ON p.article_id = a.id
-          ${whereClause}
-          GROUP BY p.id, p.original_name
-          ORDER BY total DESC
-          LIMIT 10
-        `;
-
-        db.all(sqlTopPdfs, params, (err3, rowsPdf) => {
-          if (err3) {
-            console.error("Erro ao buscar top PDFs:", err3.message);
-            return res
-              .status(500)
-              .json({ error: "Erro ao buscar top PDFs." });
-          }
-
-          summary.top_pdfs = rowsPdf.map((r) => ({
-            pdf_id: r.pdf_id,
-            pdf_nome: r.pdf_nome,
-            total_downloads: r.total,
-          }));
-
-          return res.json(summary);
-        });
-      });
-    });
-  });
-});
-
-/**
- * ============================
- * MÉTRICAS DE VIEWS (ARTIGOS)
- * ============================
- */
+/* ========================================================================== */
+/*                           MÉTRICAS DE VIEWS                                */
+/* ========================================================================== */
 
 /**
  * GET /metrics/views
- * Lista visualizações de artigos em JSON.
  *
- * Query params:
- *  - start_date, end_date
- *  - segmento
- *  - tipo_usuario: 'membro' | 'visitante' | 'todos'
- *  - artigo_id
- *  - limit (default 500)
+ * Lista visualizações de artigos.
+ *
+ * Query:
+ *  - start (YYYY-MM-DD, opcional)
+ *  - end   (YYYY-MM-DD, opcional)
+ *  - segmento (string, opcional)
+ *  - tipo_usuario: 'member' | 'visitor' (opcional)
+ *  - article_id (opcional)
+ *  - limit (default 100)
  *  - offset (default 0)
  */
 router.get("/views", authRequired, adminOnly, (req, res) => {
-  const { whereClause, params } = buildViewsFilter(req.query);
-  const limit = parseInt(req.query.limit, 10) || 500;
-  const offset = parseInt(req.query.offset, 10) || 0;
+  const {
+    start,
+    end,
+    segmento,
+    tipo_usuario,
+    article_id,
+    limit: limitStr,
+    offset: offsetStr,
+  } = req.query || {};
 
-  const sql = `
+  const limit = parseInt(limitStr, 10) || 100;
+  const offset = parseInt(offsetStr, 10) || 0;
+
+  let sql = `
     SELECT
       v.id,
       v.viewed_at,
@@ -387,29 +381,45 @@ router.get("/views", authRequired, adminOnly, (req, res) => {
       a.title AS artigo_titulo,
       a.segment AS segmento
     FROM article_views v
-    LEFT JOIN users u    ON v.user_id = u.id
+    LEFT JOIN users u   ON v.user_id = u.id
     LEFT JOIN articles a ON v.article_id = a.id
-    ${whereClause}
+    WHERE 1=1
+  `;
+  const params = [];
+
+  sql += buildDateFilter("v.viewed_at", start, end, params);
+
+  if (segmento && String(segmento).trim() !== "") {
+    sql += " AND a.segment = ?";
+    params.push(segmento.trim());
+  }
+
+  if (tipo_usuario === "member") {
+    sql += " AND v.user_id IS NOT NULL";
+  } else if (tipo_usuario === "visitor") {
+    sql += " AND v.user_id IS NULL";
+  }
+
+  if (article_id) {
+    sql += " AND a.id = ?";
+    params.push(article_id);
+  }
+
+  sql += `
     ORDER BY v.viewed_at DESC
     LIMIT ? OFFSET ?
   `;
+  params.push(limit, offset);
 
-  db.all(sql, [...params, limit, offset], (err, rows) => {
+  db.all(sql, params, (err, rows) => {
     if (err) {
-      console.error("Erro ao buscar lista de views:", err.message);
+      console.error("[metrics] Erro ao buscar views:", err.message);
       return res
         .status(500)
-        .json({ error: "Erro ao buscar lista de views." });
+        .json({ error: "Erro ao buscar métricas de views." });
     }
 
     return res.json({
-      filters: {
-        start_date: req.query.start_date || null,
-        end_date: req.query.end_date || null,
-        segmento: req.query.segmento || null,
-        tipo_usuario: req.query.tipo_usuario || "todos",
-        artigo_id: req.query.artigo_id || null,
-      },
       limit,
       offset,
       total: rows.length,
@@ -419,13 +429,143 @@ router.get("/views", authRequired, adminOnly, (req, res) => {
 });
 
 /**
+ * GET /metrics/views/summary
+ *
+ * Resumo geral de views:
+ *  - total_views
+ *  - total_visitantes
+ *  - total_membros
+ *  - views_por_segmento (TOP 10)
+ *  - top_artigos (TOP 10)
+ */
+router.get("/views/summary", authRequired, adminOnly, (req, res) => {
+  const { start, end } = req.query || {};
+
+  const result = {
+    total_views: 0,
+    total_visitantes: 0,
+    total_membros: 0,
+    por_segmento: [],
+    top_artigos: [],
+  };
+
+  db.serialize(() => {
+    // Bloco 1: contagem geral
+    let sqlResumo = `
+      SELECT
+        COUNT(*) AS total_views,
+        SUM(CASE WHEN v.user_id IS NULL THEN 1 ELSE 0 END) AS total_visitantes,
+        SUM(CASE WHEN v.user_id IS NOT NULL THEN 1 ELSE 0 END) AS total_membros
+      FROM article_views v
+      LEFT JOIN articles a ON v.article_id = a.id
+      WHERE 1=1
+    `;
+    const paramsResumo = [];
+    sqlResumo += buildDateFilter("v.viewed_at", start, end, paramsResumo);
+
+    db.get(sqlResumo, paramsResumo, (errResumo, rowResumo) => {
+      if (errResumo) {
+        console.error(
+          "[metrics] Erro ao buscar resumo de views:",
+          errResumo.message
+        );
+        return res
+          .status(500)
+          .json({ error: "Erro ao buscar resumo de views." });
+      }
+
+      result.total_views = rowResumo?.total_views || 0;
+      result.total_visitantes = rowResumo?.total_visitantes || 0;
+      result.total_membros = rowResumo?.total_membros || 0;
+
+      // Bloco 2: por segmento
+      let sqlSegmento = `
+        SELECT
+          COALESCE(a.segment, 'Sem segmento') AS segmento,
+          COUNT(*) AS total
+        FROM article_views v
+        LEFT JOIN articles a ON v.article_id = a.id
+        WHERE 1=1
+      `;
+      const paramsSeg = [];
+      sqlSegmento += buildDateFilter("v.viewed_at", start, end, paramsSeg);
+      sqlSegmento += `
+        GROUP BY COALESCE(a.segment, 'Sem segmento')
+        ORDER BY total DESC
+        LIMIT 10
+      `;
+
+      db.all(sqlSegmento, paramsSeg, (errSeg, rowsSeg) => {
+        if (errSeg) {
+          console.error(
+            "[metrics] Erro ao buscar views por segmento:",
+            errSeg.message
+          );
+          return res.status(500).json({
+            error: "Erro ao buscar views por segmento.",
+          });
+        }
+
+        result.por_segmento = rowsSeg.map((r) => ({
+          segmento: r.segmento,
+          total: r.total,
+        }));
+
+        // Bloco 3: top artigos
+        let sqlTopArtigos = `
+          SELECT
+            a.id AS artigo_id,
+            a.title AS artigo_titulo,
+            COUNT(*) AS total
+          FROM article_views v
+          LEFT JOIN articles a ON v.article_id = a.id
+          WHERE 1=1
+        `;
+        const paramsTop = [];
+        sqlTopArtigos += buildDateFilter("v.viewed_at", start, end, paramsTop);
+        sqlTopArtigos += `
+          GROUP BY a.id, a.title
+          ORDER BY total DESC
+          LIMIT 10
+        `;
+
+        db.all(sqlTopArtigos, paramsTop, (errTop, rowsTop) => {
+          if (errTop) {
+            console.error(
+              "[metrics] Erro ao buscar top artigos:",
+              errTop.message
+            );
+            return res.status(500).json({
+              error: "Erro ao buscar top artigos.",
+            });
+          }
+
+          result.top_artigos = rowsTop.map((r) => ({
+            artigo_id: r.artigo_id,
+            artigo_titulo: r.artigo_titulo,
+            total: r.total,
+          }));
+
+          return res.json(result);
+        });
+      });
+    });
+  });
+});
+
+/**
  * GET /metrics/views/export
- * Exporta planilha XLSX com dados de visualizações de artigos.
+ *
+ * Exporta XLSX com visualizações de artigos.
+ *
+ * Query:
+ *  - start (YYYY-MM-DD, opcional)
+ *  - end   (YYYY-MM-DD, opcional)
  */
 router.get("/views/export", authRequired, adminOnly, (req, res) => {
-  const { whereClause, params } = buildViewsFilter(req.query);
+  const { start, end } = req.query || {};
 
-  const sql = `
+  let sql = `
     SELECT
       v.id,
       v.viewed_at,
@@ -433,12 +573,19 @@ router.get("/views/export", authRequired, adminOnly, (req, res) => {
       v.user_agent,
       u.email AS user_email,
       CASE WHEN v.user_id IS NULL THEN 'visitante' ELSE 'membro' END AS tipo_usuario,
+      a.id AS artigo_id,
       a.title AS artigo_titulo,
       a.segment AS segmento
     FROM article_views v
-    LEFT JOIN users u    ON v.user_id = u.id
+    LEFT JOIN users u   ON v.user_id = u.id
     LEFT JOIN articles a ON v.article_id = a.id
-    ${whereClause}
+    WHERE 1=1
+  `;
+  const params = [];
+
+  sql += buildDateFilter("v.viewed_at", start, end, params);
+
+  sql += `
     ORDER BY v.viewed_at DESC
   `;
 
@@ -480,117 +627,6 @@ router.get("/views/export", authRequired, adminOnly, (req, res) => {
     );
 
     return res.send(buffer);
-  });
-});
-
-/**
- * GET /metrics/views/summary
- * Resumo geral para dashboard:
- *  - total_views
- *  - total_membros
- *  - total_visitantes
- *  - views_por_segmento
- *  - top_artigos (TOP 10)
- */
-router.get("/views/summary", authRequired, adminOnly, (req, res) => {
-  const { whereClause, params } = buildViewsFilter(req.query);
-
-  const summary = {
-    filters: {
-      start_date: req.query.start_date || null,
-      end_date: req.query.end_date || null,
-      segmento: req.query.segmento || null,
-      tipo_usuario: req.query.tipo_usuario || "todos",
-      artigo_id: req.query.artigo_id || null,
-    },
-    resumo: null,
-    por_segmento: [],
-    top_artigos: [],
-  };
-
-  db.serialize(() => {
-    const sqlResumo = `
-      SELECT
-        COUNT(*) AS total_views,
-        SUM(CASE WHEN v.user_id IS NULL THEN 1 ELSE 0 END) AS total_visitantes,
-        SUM(CASE WHEN v.user_id IS NULL THEN 0 ELSE 1 END) AS total_membros
-      FROM article_views v
-      LEFT JOIN articles a ON v.article_id = a.id
-      ${whereClause}
-    `;
-
-    db.get(sqlResumo, params, (err, row) => {
-      if (err) {
-        console.error("Erro ao buscar resumo de views:", err.message);
-        return res
-          .status(500)
-          .json({ error: "Erro ao buscar resumo de views." });
-      }
-
-      summary.resumo = {
-        total_views: row?.total_views || 0,
-        total_visitantes: row?.total_visitantes || 0,
-        total_membros: row?.total_membros || 0,
-      };
-
-      const sqlSegmento = `
-        SELECT
-          COALESCE(a.segment, 'Sem segmento') AS segmento,
-          COUNT(*) AS total
-        FROM article_views v
-        LEFT JOIN articles a ON v.article_id = a.id
-        ${whereClause}
-        GROUP BY COALESCE(a.segment, 'Sem segmento')
-        ORDER BY total DESC
-      `;
-
-      db.all(sqlSegmento, params, (err2, rowsSeg) => {
-        if (err2) {
-          console.error(
-            "Erro ao buscar views por segmento:",
-            err2.message
-          );
-          return res.status(500).json({
-            error: "Erro ao buscar views por segmento.",
-          });
-        }
-
-        summary.por_segmento = rowsSeg.map((r) => ({
-          segmento: r.segmento,
-          total: r.total,
-        }));
-
-        const sqlTopArtigos = `
-          SELECT
-            a.id AS artigo_id,
-            a.title AS artigo_titulo,
-            COUNT(*) AS total
-          FROM article_views v
-          LEFT JOIN articles a ON v.article_id = a.id
-          ${whereClause}
-          GROUP BY a.id, a.title
-          ORDER BY total DESC
-          LIMIT 10
-        `;
-
-        db.all(sqlTopArtigos, params, (err3, rowsArt) => {
-          if (err3) {
-            console.error("Erro ao buscar top artigos:", err3.message);
-            return res
-              .status(500)
-              .json({ error: "Erro ao buscar top artigos." });
-          }
-
-          summary.top_artigos = rowsArt.map((r) => ({
-            artigo_id: r.artigo_id,
-            artigo_titulo: r.artigo_titulo,
-            total_views: r.total,
-          }));
-
-          return res.json(summary);
-        });
-      });
-    });
   });
 });
 
