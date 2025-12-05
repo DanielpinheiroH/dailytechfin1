@@ -1,7 +1,16 @@
 // frontend/src/pages/MemberDashboard.jsx
-import React from "react";
+import React, { useState } from "react";
+import { MemberDownloadsPanel } from "../components/MemberDownloadsPanel";
 
 export function MemberDashboard({ user, onLogout }) {
+  const [activeTab, setActiveTab] = useState("overview");
+
+  const tabs = [
+    { id: "overview", label: "Visão geral" },
+    { id: "downloads", label: "Histórico de downloads" },
+    // futuro: { id: "stats", label: "Estatísticas" }
+  ];
+
   return (
     <div
       style={{
@@ -12,6 +21,7 @@ export function MemberDashboard({ user, onLogout }) {
         flexDirection: "column",
       }}
     >
+      {/* Topbar */}
       <header
         style={{
           borderBottom: "1px solid #1f2937",
@@ -56,6 +66,7 @@ export function MemberDashboard({ user, onLogout }) {
         </button>
       </header>
 
+      {/* Conteúdo principal */}
       <main
         style={{
           flex: 1,
@@ -64,13 +75,15 @@ export function MemberDashboard({ user, onLogout }) {
           padding: "1.5rem",
         }}
       >
-        <div
+        {/* Herozinho / boas-vindas */}
+        <section
           style={{
             borderRadius: "0.75rem",
             border: "1px solid #1f2937",
             background:
               "radial-gradient(circle at top, rgba(37,99,235,0.12), #020617 55%)",
             padding: "1.5rem",
+            marginBottom: "1.25rem",
           }}
         >
           <h2
@@ -89,15 +102,229 @@ export function MemberDashboard({ user, onLogout }) {
               marginBottom: "0.75rem",
             }}
           >
-            Em breve aqui entra a área de downloads, histórico e recomendações
+            Bem-vindo à sua área exclusiva do DailyTechFin. Aqui você acompanha
+            seus downloads, materiais já acessados e, em breve, recomendações
             personalizadas.
           </p>
-          <p style={{ fontSize: "0.85rem", color: "#6b7280" }}>
-            No backend, todo tracking de downloads e visualizações já está
-            pronto. Agora é só conectar essa visão com as rotas{" "}
-            <code>/member/downloads</code> e <code>/member/stats</code>.
+          <p
+            style={{
+              fontSize: "0.85rem",
+              color: "#6b7280",
+            }}
+          >
+            Toda a parte de tracking já está funcionando no backend —
+            downloads, visualizações e logins — agora estamos trazendo essas
+            informações pra esse painel.
           </p>
+        </section>
+
+        {/* Atalhos em cards (tipo os do admin) */}
+        <section
+          style={{
+            marginBottom: "1.5rem",
+            display: "grid",
+            gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+            gap: "0.85rem",
+          }}
+        >
+          <button
+            type="button"
+            onClick={() => setActiveTab("overview")}
+            style={{
+              textAlign: "left",
+              padding: "0.9rem 1rem",
+              borderRadius: "0.9rem",
+              border:
+                activeTab === "overview"
+                  ? "1px solid rgba(59,130,246,0.7)"
+                  : "1px solid #1f2937",
+              background:
+                activeTab === "overview"
+                  ? "radial-gradient(circle at top left, rgba(59,130,246,0.25), #020617 70%)"
+                  : "#020617",
+              cursor: "pointer",
+            }}
+          >
+            <div
+              style={{
+                fontSize: "0.8rem",
+                textTransform: "uppercase",
+                letterSpacing: "0.08em",
+                color: "#9ca3af",
+                marginBottom: "0.15rem",
+              }}
+            >
+              Painel
+            </div>
+            <div
+              style={{
+                fontSize: "0.95rem",
+                fontWeight: 600,
+                marginBottom: "0.15rem",
+              }}
+            >
+              Visão geral
+            </div>
+            <div style={{ fontSize: "0.8rem", color: "#6b7280" }}>
+              Resumo rápido da sua conta e do que já foi liberado.
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab("downloads")}
+            style={{
+              textAlign: "left",
+              padding: "0.9rem 1rem",
+              borderRadius: "0.9rem",
+              border:
+                activeTab === "downloads"
+                  ? "1px solid rgba(34,197,94,0.7)"
+                  : "1px solid #1f2937",
+              background:
+                activeTab === "downloads"
+                  ? "radial-gradient(circle at top left, rgba(34,197,94,0.25), #020617 70%)"
+                  : "#020617",
+              cursor: "pointer",
+            }}
+          >
+            <div
+              style={{
+                fontSize: "0.8rem",
+                textTransform: "uppercase",
+                letterSpacing: "0.08em",
+                color: "#9ca3af",
+                marginBottom: "0.15rem",
+              }}
+            >
+              Conteúdos
+            </div>
+            <div
+              style={{
+                fontSize: "0.95rem",
+                fontWeight: 600,
+                marginBottom: "0.15rem",
+              }}
+            >
+              Histórico de downloads
+            </div>
+            <div style={{ fontSize: "0.8rem", color: "#6b7280" }}>
+              Veja tudo o que você já baixou e filtre por período.
+            </div>
+          </button>
+
+          <button
+            type="button"
+            disabled
+            style={{
+              textAlign: "left",
+              padding: "0.9rem 1rem",
+              borderRadius: "0.9rem",
+              border: "1px dashed #1f2937",
+              background:
+                "radial-gradient(circle at top left, rgba(148,163,184,0.12), #020617 70%)",
+              cursor: "not-allowed",
+              opacity: 0.75,
+            }}
+          >
+            <div
+              style={{
+                fontSize: "0.8rem",
+                textTransform: "uppercase",
+                letterSpacing: "0.08em",
+                color: "#9ca3af",
+                marginBottom: "0.15rem",
+              }}
+            >
+              Em breve
+            </div>
+            <div
+              style={{
+                fontSize: "0.95rem",
+                fontWeight: 600,
+                marginBottom: "0.15rem",
+              }}
+            >
+              Recomendações inteligentes
+            </div>
+            <div style={{ fontSize: "0.8rem", color: "#6b7280" }}>
+              Conteúdos sugeridos com base no seu uso dentro da plataforma.
+            </div>
+          </button>
+        </section>
+
+        {/* Tabs “pill” igual no Admin */}
+        <div
+          style={{
+            display: "inline-flex",
+            padding: "0.25rem",
+            borderRadius: "999px",
+            background: "#020617",
+            border: "1px solid #1f2937",
+            marginBottom: "1.25rem",
+          }}
+        >
+          {tabs.map((tab) => {
+            const isActive = tab.id === activeTab;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                style={{
+                  padding: "0.35rem 0.9rem",
+                  borderRadius: "999px",
+                  border: "none",
+                  fontSize: "0.85rem",
+                  cursor: "pointer",
+                  background: isActive ? "#0f172a" : "transparent",
+                  color: isActive ? "#e5e7eb" : "#6b7280",
+                }}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
         </div>
+
+        {/* Conteúdo da aba */}
+        {activeTab === "overview" && (
+          <div className="admin-card">
+            <div className="admin-card-header">
+              <h2 className="admin-card-title">Visão geral</h2>
+              <p className="admin-card-subtitle">
+                Um resumo simples da sua área de membro. Aos poucos vamos
+                trazendo mais dados pra cá.
+              </p>
+            </div>
+            <div style={{ padding: "0.75rem 1rem 1rem" }}>
+              <p
+                style={{
+                  fontSize: "0.9rem",
+                  color: "#9ca3af",
+                  marginBottom: "0.5rem",
+                }}
+              >
+                Por enquanto, o foco está no histórico de downloads. Em breve,
+                você verá aqui:
+              </p>
+              <ul
+                style={{
+                  fontSize: "0.85rem",
+                  color: "#9ca3af",
+                  paddingLeft: "1rem",
+                  listStyle: "disc",
+                }}
+              >
+                <li>Resumo de PDFs mais baixados por você</li>
+                <li>Artigos mais acessados</li>
+                <li>Recomendações de leitura com base no seu uso</li>
+              </ul>
+            </div>
+          </div>
+        )}
+
+        {activeTab === "downloads" && <MemberDownloadsPanel />}
       </main>
     </div>
   );

@@ -156,7 +156,8 @@ export default function App() {
         {/* Admin */}
         <Route
           path="/admin"
-          element={
+          element=
+          {
             <ProtectedRoute user={user} requiredRole="admin">
               <AdminDashboard user={user} onLogout={handleLogout} />
             </ProtectedRoute>
@@ -191,7 +192,13 @@ export default function App() {
           path="*"
           element={
             <Navigate
-              to={token && user ? (user.role === "admin" ? "/admin" : "/member") : "/login"}
+              to={
+                token && user
+                  ? user.role === "admin"
+                    ? "/admin"
+                    : "/member"
+                  : "/login"
+              }
               replace
             />
           }
