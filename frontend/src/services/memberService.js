@@ -1,8 +1,11 @@
+// frontend/src/services/memberService.js
 import { api } from "./api";
 
+// Histórico de downloads do membro logado
 export async function getMyDownloads(params = {}) {
   const { data } = await api.get("/member/downloads", { params });
 
+  // se o backend devolver { data: [...] } ou um array direto, tratamos os dois casos
   if (Array.isArray(data)) {
     return data;
   }
@@ -10,4 +13,24 @@ export async function getMyDownloads(params = {}) {
     return data.data;
   }
   return [];
+}
+
+// Resumo/estatísticas pessoais do membro logado
+export async function getMyStats() {
+  const { data } = await api.get("/member/stats");
+
+  // se vier vazio, devolve objeto padrão
+  if (!data || typeof data !== "object") {
+    return {
+      total_downloads: 0,
+      total_pdfs: 0,
+      last_30_days: 0,
+      last_7_days: 0,
+      today: 0,
+      first_download_at: null,
+      last_download_at: null,
+    };
+  }
+
+  return data;
 }

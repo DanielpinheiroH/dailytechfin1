@@ -1,6 +1,7 @@
 // frontend/src/pages/MemberDashboard.jsx
 import React, { useState } from "react";
 import { MemberDownloadsPanel } from "../components/MemberDownloadsPanel";
+import { MemberStatsSummary } from "../components/MemberStatsSummary";
 
 export function MemberDashboard({ user, onLogout }) {
   const [activeTab, setActiveTab] = useState("overview");
@@ -112,9 +113,9 @@ export function MemberDashboard({ user, onLogout }) {
               color: "#6b7280",
             }}
           >
-            Toda a parte de tracking já está funcionando no backend —
-            downloads, visualizações e logins — agora estamos trazendo essas
-            informações pra esse painel.
+            Toda a parte de tracking já está funcionando no backend — downloads,
+            visualizações e logins — agora estamos trazendo essas informações
+            para esse painel.
           </p>
         </section>
 
@@ -289,39 +290,42 @@ export function MemberDashboard({ user, onLogout }) {
 
         {/* Conteúdo da aba */}
         {activeTab === "overview" && (
-          <div className="admin-card">
-            <div className="admin-card-header">
-              <h2 className="admin-card-title">Visão geral</h2>
-              <p className="admin-card-subtitle">
-                Um resumo simples da sua área de membro. Aos poucos vamos
-                trazendo mais dados pra cá.
-              </p>
+          <>
+            <MemberStatsSummary />
+            <div className="admin-card">
+              <div className="admin-card-header">
+                <h2 className="admin-card-title">Visão geral</h2>
+                <p className="admin-card-subtitle">
+                  Um resumo simples da sua área de membro. Aos poucos vamos
+                  trazendo mais dados pra cá.
+                </p>
+              </div>
+              <div style={{ padding: "0.75rem 1rem 1rem" }}>
+                <p
+                  style={{
+                    fontSize: "0.9rem",
+                    color: "#9ca3af",
+                    marginBottom: "0.5rem",
+                  }}
+                >
+                  Por enquanto, o foco está no histórico de downloads. Em breve,
+                  você verá aqui:
+                </p>
+                <ul
+                  style={{
+                    fontSize: "0.85rem",
+                    color: "#9ca3af",
+                    paddingLeft: "1rem",
+                    listStyle: "disc",
+                  }}
+                >
+                  <li>Resumo de PDFs mais baixados por você</li>
+                  <li>Artigos mais acessados</li>
+                  <li>Recomendações de leitura com base no seu uso</li>
+                </ul>
+              </div>
             </div>
-            <div style={{ padding: "0.75rem 1rem 1rem" }}>
-              <p
-                style={{
-                  fontSize: "0.9rem",
-                  color: "#9ca3af",
-                  marginBottom: "0.5rem",
-                }}
-              >
-                Por enquanto, o foco está no histórico de downloads. Em breve,
-                você verá aqui:
-              </p>
-              <ul
-                style={{
-                  fontSize: "0.85rem",
-                  color: "#9ca3af",
-                  paddingLeft: "1rem",
-                  listStyle: "disc",
-                }}
-              >
-                <li>Resumo de PDFs mais baixados por você</li>
-                <li>Artigos mais acessados</li>
-                <li>Recomendações de leitura com base no seu uso</li>
-              </ul>
-            </div>
-          </div>
+          </>
         )}
 
         {activeTab === "downloads" && <MemberDownloadsPanel />}

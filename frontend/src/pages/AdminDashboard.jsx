@@ -3,8 +3,9 @@ import React, { useEffect, useState } from "react";
 import { api } from "../services/api";
 import { AdminUsersTab } from "../components/AdminUsersTab";
 import { AdminMetricsTab } from "../components/AdminMetricsTab";
+import { AdminPDFsTab } from "../components/AdminPDFsTab";
 
-// ---------- Admin: aba Overview simples ----------
+// ---------- Aba de visão geral (usa /admin/overview) ----------
 function AdminOverviewTab() {
   const [loading, setLoading] = useState(false);
   const [overview, setOverview] = useState(null);
@@ -120,7 +121,7 @@ function AdminOverviewTab() {
   );
 }
 
-// ---------- Painel Admin ----------
+// ---------- Admin Dashboard ----------
 export function AdminDashboard({ user, onLogout }) {
   const [activeTab, setActiveTab] = useState("overview");
 
@@ -128,12 +129,14 @@ export function AdminDashboard({ user, onLogout }) {
     { id: "overview", label: "Visão geral" },
     { id: "users", label: "Usuários" },
     { id: "metrics", label: "Métricas" },
+    { id: "pdfs", label: "PDFs" },
   ];
 
   let ActiveTabComponent = null;
   if (activeTab === "overview") ActiveTabComponent = AdminOverviewTab;
   if (activeTab === "users") ActiveTabComponent = AdminUsersTab;
   if (activeTab === "metrics") ActiveTabComponent = AdminMetricsTab;
+  if (activeTab === "pdfs") ActiveTabComponent = AdminPDFsTab;
 
   return (
     <div
@@ -267,7 +270,7 @@ export function AdminDashboard({ user, onLogout }) {
               Visão geral
             </div>
             <div style={{ fontSize: "0.8rem", color: "#6b7280" }}>
-              Resumo rápido de usuários, artigos, downloads e views.
+              Resumo de usuários, artigos, downloads e views.
             </div>
           </button>
 
@@ -341,7 +344,7 @@ export function AdminDashboard({ user, onLogout }) {
                 marginBottom: "0.15rem",
               }}
             >
-              Dados
+              Métricas
             </div>
             <div
               style={{
@@ -350,25 +353,29 @@ export function AdminDashboard({ user, onLogout }) {
                 marginBottom: "0.15rem",
               }}
             >
-              Métricas avançadas
+              Uso da plataforma
             </div>
             <div style={{ fontSize: "0.8rem", color: "#6b7280" }}>
-              Downloads, views e logins filtrados por período.
+              Downloads, views e logins por período.
             </div>
           </button>
 
           <button
             type="button"
-            disabled
+            onClick={() => setActiveTab("pdfs")}
             style={{
               textAlign: "left",
               padding: "0.9rem 1rem",
               borderRadius: "0.9rem",
-              border: "1px dashed #1f2937",
+              border:
+                activeTab === "pdfs"
+                  ? "1px solid rgba(139,92,246,0.7)"
+                  : "1px solid #1f2937",
               background:
-                "radial-gradient(circle at top left, rgba(148,163,184,0.12), #020617 70%)",
-              cursor: "not-allowed",
-              opacity: 0.75,
+                activeTab === "pdfs"
+                  ? "radial-gradient(circle at top left, rgba(139,92,246,0.25), #020617 70%)"
+                  : "#020617",
+              cursor: "pointer",
             }}
           >
             <div
@@ -380,7 +387,7 @@ export function AdminDashboard({ user, onLogout }) {
                 marginBottom: "0.15rem",
               }}
             >
-              Em breve
+              Conteúdos
             </div>
             <div
               style={{
@@ -389,15 +396,15 @@ export function AdminDashboard({ user, onLogout }) {
                 marginBottom: "0.15rem",
               }}
             >
-              PDFs & downloads
+              Biblioteca de PDFs
             </div>
             <div style={{ fontSize: "0.8rem", color: "#6b7280" }}>
-              Gestão visual da biblioteca de PDFs e regras de acesso.
+              Lista central dos PDFs disponíveis para os membros.
             </div>
           </button>
         </section>
 
-        {/* Tabs “pill” logo abaixo */}
+        {/* Tabs “pill” para reforçar navegação */}
         <div
           style={{
             display: "inline-flex",
@@ -431,7 +438,6 @@ export function AdminDashboard({ user, onLogout }) {
           })}
         </div>
 
-        {/* Conteúdo da aba ativa */}
         {ActiveTabComponent ? <ActiveTabComponent /> : null}
       </main>
     </div>
