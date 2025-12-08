@@ -57,3 +57,37 @@ export async function getMyPdfs(params = {}) {
   }
   return [];
 }
+
+// -------------------------------------------------------------------
+// Perfil do membro (dados básicos)
+// GET /auth/me   (ajuste se sua rota for /me, /member/me etc.)
+// -------------------------------------------------------------------
+export async function getMyProfile() {
+  const { data } = await api.get("/auth/me");
+
+  // sua API atual já retorna { user: {...} } no /auth/me
+  if (data && data.user) {
+    return data.user;
+  }
+  return data;
+}
+
+// -------------------------------------------------------------------
+// Atualizar perfil do membro
+// PATCH /member/profile   (ajuste se a rota for diferente)
+// payload: { name?: string, ... }
+// -------------------------------------------------------------------
+export async function updateMyProfile(payload) {
+  const { data } = await api.patch("/member/profile", payload);
+  return data;
+}
+
+// -------------------------------------------------------------------
+// Alterar senha do membro
+// POST /member/change-password   (ajuste rota se necessário)
+// payload: { current_password, new_password }
+// -------------------------------------------------------------------
+export async function changeMyPassword(payload) {
+  const { data } = await api.post("/member/change-password", payload);
+  return data;
+}

@@ -55,3 +55,6 @@ api.interceptors.request.use(
   },
   (error) => Promise.reject(error)
 );
+
+// ✅ Export default pra quem fizer `import api from "./services/api"`
+export default api;

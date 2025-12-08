@@ -1,124 +1,172 @@
 // frontend/src/components/MemberPdfsLibraryPanel.jsx
 import React, { useEffect, useState } from "react";
-import { getMyPdfs } from "../services/memberService";
+import { getMyPdfs, getMyDownloads } from "../services/memberService";
+
+function formatDate(dateString) {
+  if (!dateString) return "-";
+  const d = new Date(dateString);
+  if (Number.isNaN(d.getTime())) return dateString;
+  return d.toLocaleDateString("pt-BR");
+}
 
 export function MemberPdfsLibraryPanel() {
   const [pdfs, setPdfs] = useState([]);
+  const [downloads, setDownloads] = useState([]);
+
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  // filtros
   const [search, setSearch] = useState("");
   const [segmento, setSegmento] = useState("");
   const [categoria, setCategoria] = useState("");
 
-  async function loadPdfs() {
-    try {
-      setLoading(true);
-      setError("");
-
-      const params = {};
-      if (search) params.search = search;
-      if (segmento) params.segmento = segmento;
-      if (categoria) params.categoria = categoria;
-
-      const rows = await getMyPdfs(params);
-      setPdfs(rows || []);
-    } catch (err) {
-      console.error("[MemberPdfsLibraryPanel] Erro ao carregar PDFs:", err);
-      setError("Erro ao carregar a biblioteca de PDFs. Tente novamente.");
-    } finally {
-      setLoading(false);
-    }
-  }
-
   useEffect(() => {
-    loadPdfs();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    async function load() {
+      try {
+        setLoading(true);
+        setError("");
+
+        // carrega PDFs disponíveis + histórico de downloads
+        const [pdfList, downloadList] = await Promise.all([
+          getMyPdfs(),
+          getMyDownloads(),
+        ]);
+
+        setPdfs(pdfList || []);
+        setDownloads(downloadList || []);
+      } catch (err) {
+        console.error(
+          "[MemberPdfsLibraryPanel] Erro ao carregar biblioteca:",
+          err
+        );
+        setError(
+          "Erro ao carregar a biblioteca de PDFs. Tente novamente mais tarde."
+        );
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    load();
   }, []);
 
-  function handleSubmitFilters(e) {
-    e.preventDefault();
-    loadPdfs();
-  }
+  // -----------------------------------------------------------
+  // Map de contagem de downloads por PDF
+  // -----------------------------------------------------------
 
-  // helper pra extrair campos com fallback
-  function getPdfTitle(pdf) {
-    return (
-      pdf.titulo ||
-      pdf.title ||
-      pdf.nome ||
-      pdf.name ||
-      pdf.slug ||
-      "PDF sem título"
-    );
-  }
+  const downloadCounts = {};
+  downloads.forEach((d) => {
+    const key =
+      d.pdf_id ??
+      d.pdfId ??
+      d.id_pdf ??
+      d.pdf_slug ??
+      d.slug ??
+      d.pdf_nome ??
+      d.pdf_name ??
+      d.filename ??
+      null;
 
-  function getPdfSegmento(pdf) {
-    return pdf.segmento || pdf.segment || pdf.tag_segmento || "-";
-  }
+    if (!key) return;
+    downloadCounts[key] = (downloadCounts[key] || 0) + 1;
+  });
 
-  function getPdfCategoria(pdf) {
-    return (
-      pdf.categoria || pdf.category || pdf.tipo || pdf.tipo_pdf || "Geral"
-    );
-  }
+  const getPdfKey = (pdf) =>
+    pdf.id ??
+    pdf.pdf_id ??
+    pdf.slug ??
+    pdf.pdf_slug ??
+    pdf.nome ??
+    pdf.nome_pdf ??
+    "";
 
-  function getPdfDescricao(pdf) {
-    return pdf.descricao || pdf.description || pdf.resumo || "";
-  }
+  // -----------------------------------------------------------
+  // Filtros em memória
+  // -----------------------------------------------------------
 
-  function getPdfUpdatedAt(pdf) {
-    return (
-      pdf.updated_at ||
-      pdf.created_at ||
-      pdf.publicado_em ||
-      pdf.data_publicacao ||
-      null
-    );
-  }
+  const filteredPdfs = pdfs.filter((pdf) => {
+    const texto =
+      (pdf.nome ||
+        pdf.nome_pdf ||
+        pdf.titulo ||
+        pdf.titulo_pdf ||
+        pdf.descricao ||
+        "") + "";
 
-  function formatDate(dateString) {
-    if (!dateString) return "-";
-    const d = new Date(dateString);
-    if (Number.isNaN(d.getTime())) return dateString;
-    return d.toLocaleDateString("pt-BR");
-  }
+    const matchSearch = search
+      ? texto.toLowerCase().includes(search.toLowerCase())
+      : true;
 
-  function getPdfDownloadUrl(pdf) {
-    // tente todas as possibilidades comuns
-    return (
+    const seg = (pdf.segmento || pdf.segment || "").toString();
+    const matchSegmento = segmento ? seg === segmento : true;
+
+    const cat = (pdf.categoria || pdf.category || "").toString();
+    const matchCategoria = categoria ? cat === categoria : true;
+
+    return matchSearch && matchSegmento && matchCategoria;
+  });
+
+  // listas únicas para selects
+  const segmentosUnicos = Array.from(
+    new Set(
+      pdfs
+        .map((p) => p.segmento || p.segment || "")
+        .filter(Boolean)
+    )
+  ).sort();
+
+  const categoriasUnicas = Array.from(
+    new Set(
+      pdfs
+        .map((p) => p.categoria || p.category || "")
+        .filter(Boolean)
+    )
+  ).sort();
+
+  // -----------------------------------------------------------
+  // Download handler
+  // -----------------------------------------------------------
+
+  function handleDownload(pdf) {
+    const key = getPdfKey(pdf);
+    console.log("[MemberPdfsLibraryPanel] Download PDF:", pdf, "key:", key);
+
+    // tenta usar rota de download do backend (pra logar métrica)
+    const url =
+      pdf.download_path ||
       pdf.download_url ||
-      pdf.url ||
-      pdf.link_download ||
-      pdf.link ||
-      pdf.href ||
-      null
-    );
+      (pdf.id ? `/pdfs/${pdf.id}/download` : null);
+
+    if (!url) {
+      alert("Não foi possível determinar a URL de download deste PDF.");
+      return;
+    }
+
+    window.open(url, "_blank");
   }
+
+  // -----------------------------------------------------------
+  // Render
+  // -----------------------------------------------------------
 
   return (
     <div className="admin-card">
       <div className="admin-card-header">
         <h2 className="admin-card-title">Biblioteca de PDFs</h2>
         <p className="admin-card-subtitle">
-          Encontre rapidamente os materiais disponíveis para a sua conta.
+          Encontre e baixe os materiais liberados para a sua conta.
         </p>
       </div>
 
       {/* Filtros */}
-      <form
-        onSubmit={handleSubmitFilters}
-        className="admin-filters-row"
-        style={{ alignItems: "flex-end" }}
-      >
+      <div className="admin-filters-row">
         <div
           style={{ display: "flex", flexDirection: "column", gap: "0.25rem" }}
         >
-          <label className="admin-filter-label">Buscar</label>
+          <label className="admin-filter-label">Busca</label>
           <input
             type="text"
-            placeholder="Nome do PDF, palavra-chave..."
+            placeholder="Nome, descrição, tema..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="admin-input"
@@ -129,36 +177,38 @@ export function MemberPdfsLibraryPanel() {
           style={{ display: "flex", flexDirection: "column", gap: "0.25rem" }}
         >
           <label className="admin-filter-label">Segmento</label>
-          <input
-            type="text"
-            placeholder="Ex: Renda Fixa, Ações..."
+          <select
             value={segmento}
             onChange={(e) => setSegmento(e.target.value)}
             className="admin-input"
-          />
+          >
+            <option value="">Todos</option>
+            {segmentosUnicos.map((seg) => (
+              <option key={seg} value={seg}>
+                {seg}
+              </option>
+            ))}
+          </select>
         </div>
 
         <div
           style={{ display: "flex", flexDirection: "column", gap: "0.25rem" }}
         >
           <label className="admin-filter-label">Categoria</label>
-          <input
-            type="text"
-            placeholder="Ex: Relatório, Guia, Planilha..."
+          <select
             value={categoria}
             onChange={(e) => setCategoria(e.target.value)}
             className="admin-input"
-          />
+          >
+            <option value="">Todas</option>
+            {categoriasUnicas.map((cat) => (
+              <option key={cat} value={cat}>
+                {cat}
+              </option>
+            ))}
+          </select>
         </div>
-
-        <button
-          type="submit"
-          className="admin-button-primary"
-          style={{ whiteSpace: "nowrap" }}
-        >
-          Aplicar filtros
-        </button>
-      </form>
+      </div>
 
       {error && <div className="admin-alert-error">{error}</div>}
 
@@ -166,96 +216,126 @@ export function MemberPdfsLibraryPanel() {
         <div className="admin-loading" style={{ marginTop: "0.75rem" }}>
           Carregando biblioteca...
         </div>
-      ) : pdfs.length === 0 ? (
+      ) : filteredPdfs.length === 0 ? (
         <div className="admin-empty" style={{ marginTop: "0.75rem" }}>
           Nenhum PDF encontrado para os filtros selecionados.
         </div>
       ) : (
-        <div className="admin-table-wrapper" style={{ marginTop: "0.75rem" }}>
-          <table className="admin-table">
-            <thead>
-              <tr>
-                <th>PDF</th>
-                <th>Segmento</th>
-                <th>Categoria</th>
-                <th>Atualizado em</th>
-                <th style={{ width: "120px" }}>Ação</th>
-              </tr>
-            </thead>
-            <tbody>
-              {pdfs.map((pdf) => {
-                const title = getPdfTitle(pdf);
-                const seg = getPdfSegmento(pdf);
-                const cat = getPdfCategoria(pdf);
-                const desc = getPdfDescricao(pdf);
-                const updatedAt = getPdfUpdatedAt(pdf);
-                const downloadUrl = getPdfDownloadUrl(pdf);
+        <div
+          style={{
+            marginTop: "0.75rem",
+            display: "grid",
+            gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))",
+            gap: "0.85rem",
+          }}
+        >
+          {filteredPdfs.map((pdf) => {
+            const key = getPdfKey(pdf);
+            const count =
+              downloadCounts[key] ??
+              downloadCounts[pdf.slug] ??
+              downloadCounts[pdf.nome] ??
+              0;
 
-                return (
-                  <tr key={pdf.id || pdf.pdf_id || pdf.slug || title}>
-                    <td>
-                      <div
-                        style={{
-                          display: "flex",
-                          flexDirection: "column",
-                          gap: "0.1rem",
-                        }}
-                      >
-                        <span
-                          style={{
-                            fontSize: "0.9rem",
-                            fontWeight: 500,
-                          }}
-                          title={title}
-                        >
-                          {title.length > 60
-                            ? title.slice(0, 58) + "..."
-                            : title}
-                        </span>
-                        {desc && (
-                          <span
-                            style={{
-                              fontSize: "0.75rem",
-                              color: "#9ca3af",
-                            }}
-                            title={desc}
-                          >
-                            {desc.length > 80
-                              ? desc.slice(0, 78) + "..."
-                              : desc}
-                          </span>
-                        )}
-                      </div>
-                    </td>
-                    <td>{seg}</td>
-                    <td>{cat}</td>
-                    <td>{formatDate(updatedAt)}</td>
-                    <td>
-                      {downloadUrl ? (
-                        <a
-                          href={downloadUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="admin-button-link"
-                        >
-                          Baixar
-                        </a>
-                      ) : (
-                        <span
-                          style={{
-                            fontSize: "0.75rem",
-                            color: "#9ca3af",
-                          }}
-                        >
-                          Sem link
-                        </span>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+            const jaBaixou = count > 0;
+
+            const nome =
+              pdf.nome || pdf.nome_pdf || pdf.titulo || pdf.titulo_pdf || "";
+            const segmentoLabel = pdf.segmento || pdf.segment || "Sem segmento";
+            const categoriaLabel =
+              pdf.categoria || pdf.category || "Sem categoria";
+            const dataLabel =
+              pdf.updated_at || pdf.created_at || pdf.data || null;
+
+            return (
+              <div
+                key={pdf.id || key}
+                className="admin-stat-card"
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  justifyContent: "space-between",
+                }}
+              >
+                <div>
+                  <h3
+                    style={{
+                      fontSize: "0.95rem",
+                      fontWeight: 600,
+                      marginBottom: "0.35rem",
+                    }}
+                  >
+                    {nome}
+                  </h3>
+                  <p
+                    style={{
+                      fontSize: "0.8rem",
+                      color: "#9ca3af",
+                      marginBottom: "0.35rem",
+                    }}
+                  >
+                    {pdf.descricao || pdf.description || "Sem descrição."}
+                  </p>
+
+                  <div
+                    style={{
+                      display: "flex",
+                      flexWrap: "wrap",
+                      gap: "0.25rem",
+                      marginBottom: "0.35rem",
+                    }}
+                  >
+                    <span className="admin-badge-secondary">
+                      {segmentoLabel}
+                    </span>
+                    <span className="admin-badge-secondary">
+                      {categoriaLabel}
+                    </span>
+                    {dataLabel && (
+                      <span className="admin-badge-secondary">
+                        Atualizado em {formatDate(dataLabel)}
+                      </span>
+                    )}
+                  </div>
+
+                  {jaBaixou ? (
+                    <p
+                      style={{
+                        fontSize: "0.8rem",
+                        color: "#22c55e",
+                        marginBottom: "0.25rem",
+                      }}
+                    >
+                      ✅ Você já baixou este PDF{" "}
+                      <strong>{count}</strong>{" "}
+                      {count === 1 ? "vez" : "vezes"}.
+                    </p>
+                  ) : (
+                    <p
+                      style={{
+                        fontSize: "0.8rem",
+                        color: "#9ca3af",
+                        marginBottom: "0.25rem",
+                      }}
+                    >
+                      Ainda não baixado por você.
+                    </p>
+                  )}
+                </div>
+
+                <div style={{ marginTop: "0.5rem" }}>
+                  <button
+                    type="button"
+                    onClick={() => handleDownload(pdf)}
+                    className="admin-button-primary"
+                    style={{ width: "100%" }}
+                  >
+                    Baixar PDF
+                  </button>
+                </div>
+              </div>
+            );
+          })}
         </div>
       )}
     </div>

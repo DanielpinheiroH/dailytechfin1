@@ -1,6 +1,13 @@
-// src/components/AdminDownloadsMetrics.jsx
+// frontend/src/components/AdminDownloadsMetrics.jsx
 import React, { useEffect, useState } from "react";
-import api from "../services/api";
+import { api } from "../services/api";
+
+function formatDate(dateString) {
+  if (!dateString) return "-";
+  const d = new Date(dateString);
+  if (Number.isNaN(d.getTime())) return dateString;
+  return d.toLocaleString("pt-BR");
+}
 
 export function AdminDownloadsMetrics() {
   const [rows, setRows] = useState([]);
@@ -12,6 +19,7 @@ export function AdminDownloadsMetrics() {
   const [end, setEnd] = useState("");
   const [tipoUsuario, setTipoUsuario] = useState("all"); // all | member | visitor
   const [segmento, setSegmento] = useState("");
+  const [pdfSearch, setPdfSearch] = useState("");
 
   async function loadDownloads() {
     try {
@@ -26,6 +34,7 @@ export function AdminDownloadsMetrics() {
       if (start) params.start = start;
       if (end) params.end = end;
       if (segmento.trim() !== "") params.segmento = segmento.trim();
+      if (pdfSearch.trim() !== "") params.q = pdfSearch.trim();
 
       if (tipoUsuario === "member") {
         params.tipo_usuario = "member";
@@ -33,6 +42,7 @@ export function AdminDownloadsMetrics() {
         params.tipo_usuario = "visitor";
       }
 
+      // Ajuste a rota se no backend estiver diferente
       const { data } = await api.get("/metrics/downloads", { params });
       setRows(data?.data || []);
     } catch (err) {
@@ -44,7 +54,6 @@ export function AdminDownloadsMetrics() {
     }
   }
 
-  // Carrega na primeira vez
   useEffect(() => {
     loadDownloads();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -56,7 +65,14 @@ export function AdminDownloadsMetrics() {
   }
 
   return (
-    <div style={{ marginTop: "1.5rem", display: "flex", flexDirection: "column", gap: "1rem" }}>
+    <div
+      style={{
+        marginTop: "1.5rem",
+        display: "flex",
+        flexDirection: "column",
+        gap: "1rem",
+      }}
+    >
       {/* Filtros */}
       <form
         onSubmit={handleApplyFilters}
@@ -70,7 +86,9 @@ export function AdminDownloadsMetrics() {
           border: "1px solid #1f2937",
         }}
       >
-        <div style={{ display: "flex", flexDirection: "column", gap: "0.25rem" }}>
+        <div
+          style={{ display: "flex", flexDirection: "column", gap: "0.25rem" }}
+        >
           <label style={{ fontSize: "0.8rem" }}>Data inicial</label>
           <input
             type="date"
@@ -87,7 +105,9 @@ export function AdminDownloadsMetrics() {
           />
         </div>
 
-        <div style={{ display: "flex", flexDirection: "column", gap: "0.25rem" }}>
+        <div
+          style={{ display: "flex", flexDirection: "column", gap: "0.25rem" }}
+        >
           <label style={{ fontSize: "0.8rem" }}>Data final</label>
           <input
             type="date"
@@ -104,7 +124,9 @@ export function AdminDownloadsMetrics() {
           />
         </div>
 
-        <div style={{ display: "flex", flexDirection: "column", gap: "0.25rem" }}>
+        <div
+          style={{ display: "flex", flexDirection: "column", gap: "0.25rem" }}
+        >
           <label style={{ fontSize: "0.8rem" }}>Tipo de usuário</label>
           <select
             value={tipoUsuario}
@@ -124,13 +146,35 @@ export function AdminDownloadsMetrics() {
           </select>
         </div>
 
-        <div style={{ display: "flex", flexDirection: "column", gap: "0.25rem" }}>
+        <div
+          style={{ display: "flex", flexDirection: "column", gap: "0.25rem" }}
+        >
           <label style={{ fontSize: "0.8rem" }}>Segmento</label>
           <input
             type="text"
             value={segmento}
             onChange={(e) => setSegmento(e.target.value)}
             placeholder="ex: bancos, corretoras..."
+            style={{
+              padding: "0.5rem",
+              borderRadius: "0.375rem",
+              border: "1px solid #374151",
+              background: "#020617",
+              color: "#e5e7eb",
+              fontSize: "0.8rem",
+            }}
+          />
+        </div>
+
+        <div
+          style={{ display: "flex", flexDirection: "column", gap: "0.25rem" }}
+        >
+          <label style={{ fontSize: "0.8rem" }}>Buscar PDF</label>
+          <input
+            type="text"
+            value={pdfSearch}
+            onChange={(e) => setPdfSearch(e.target.value)}
+            placeholder="nome do PDF..."
             style={{
               padding: "0.5rem",
               borderRadius: "0.375rem",
@@ -169,7 +213,7 @@ export function AdminDownloadsMetrics() {
         </div>
       </form>
 
-      {/* Mensagens de erro */}
+      {/* Erro */}
       {errorMsg && (
         <div
           style={{
@@ -208,7 +252,8 @@ export function AdminDownloadsMetrics() {
               Downloads de PDFs
             </h2>
             <p style={{ fontSize: "0.8rem", color: "#9ca3af" }}>
-              Exibindo até 100 registros filtrados. Depois podemos evoluir para paginação.
+              Exibindo até 100 registros filtrados. Depois podemos evoluir para
+              paginação e exportação.
             </p>
           </div>
         </div>
@@ -239,8 +284,8 @@ export function AdminDownloadsMetrics() {
                 <th style={thStyle}>Usuário</th>
                 <th style={thStyle}>Tipo</th>
                 <th style={thStyle}>Segmento</th>
-                <th style={thStyle}>Artigo</th>
                 <th style={thStyle}>PDF</th>
+                <th style={thStyle}>Artigo</th>
                 <th style={thStyle}>IP</th>
               </tr>
             </thead>
@@ -267,12 +312,14 @@ export function AdminDownloadsMetrics() {
                     borderTop: "1px solid #111827",
                   }}
                 >
-                  <td style={tdStyle}>{row.downloaded_at || "-"}</td>
+                  <td style={tdStyle}>
+                    {formatDate(row.downloaded_at || row.created_at)}
+                  </td>
                   <td style={tdStyle}>{row.user_email || "visitante"}</td>
                   <td style={tdStyle}>{row.tipo_usuario}</td>
                   <td style={tdStyle}>{row.segmento || "Sem segmento"}</td>
+                  <td style={tdStyle}>{row.pdf_nome || row.pdf_name || "-"}</td>
                   <td style={tdStyle}>{row.artigo_titulo || "-"}</td>
-                  <td style={tdStyle}>{row.pdf_nome || "-"}</td>
                   <td style={tdStyle}>{row.ip || "-"}</td>
                 </tr>
               ))}

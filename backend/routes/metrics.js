@@ -809,7 +809,7 @@ router.get("/logins/export", authRequired, adminOnly, (req, res) => {
       "Content-Type",
       "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
     );
-
+    
     return res.send(buffer);
   });
 });

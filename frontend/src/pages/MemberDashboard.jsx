@@ -3,6 +3,7 @@ import React, { useState } from "react";
 import { MemberDownloadsPanel } from "../components/MemberDownloadsPanel";
 import { MemberPdfsLibraryPanel } from "../components/MemberPdfsLibraryPanel";
 import { MemberStatsPanel } from "../components/MemberStatsPanel";
+import { MemberProfilePanel } from "../components/MemberProfilePanel";
 
 export function MemberDashboard({ user, onLogout }) {
   const [activeTab, setActiveTab] = useState("overview");
@@ -12,6 +13,7 @@ export function MemberDashboard({ user, onLogout }) {
     { id: "downloads", label: "Histórico de downloads" },
     { id: "library", label: "Biblioteca de PDFs" },
     { id: "stats", label: "Estatísticas" },
+    { id: "profile", label: "Perfil" },
   ];
 
   return (
@@ -106,8 +108,8 @@ export function MemberDashboard({ user, onLogout }) {
             }}
           >
             Bem-vindo à sua área exclusiva do DailyTechFin. Aqui você acompanha
-            seus downloads, acessa a biblioteca de PDFs e visualiza estatísticas
-            de uso da plataforma.
+            seus downloads, acessa a biblioteca de PDFs, visualiza estatísticas
+            de uso da plataforma e gerencia seus dados de perfil.
           </p>
           <p
             style={{
@@ -117,7 +119,7 @@ export function MemberDashboard({ user, onLogout }) {
           >
             Toda a parte de tracking já está funcionando no backend — downloads,
             visualizações e logins — agora estamos trazendo essas informações
-            pra esse painel.
+            pra esse painel, junto com configurações da sua conta.
           </p>
         </section>
 
@@ -301,6 +303,49 @@ export function MemberDashboard({ user, onLogout }) {
               Veja um resumo de como você usa a plataforma.
             </div>
           </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab("profile")}
+            style={{
+              textAlign: "left",
+              padding: "0.9rem 1rem",
+              borderRadius: "0.9rem",
+              border:
+                activeTab === "profile"
+                  ? "1px solid rgba(59,130,246,0.7)"
+                  : "1px solid #1f2937",
+              background:
+                activeTab === "profile"
+                  ? "radial-gradient(circle at top left, rgba(59,130,246,0.25), #020617 70%)"
+                  : "#020617",
+              cursor: "pointer",
+            }}
+          >
+            <div
+              style={{
+                fontSize: "0.8rem",
+                textTransform: "uppercase",
+                letterSpacing: "0.08em",
+                color: "#9ca3af",
+                marginBottom: "0.15rem",
+              }}
+            >
+              Conta
+            </div>
+            <div
+              style={{
+                fontSize: "0.95rem",
+                fontWeight: 600,
+                marginBottom: "0.15rem",
+              }}
+            >
+              Perfil
+            </div>
+            <div style={{ fontSize: "0.8rem", color: "#6b7280" }}>
+              Ajuste seu nome e altere sua senha.
+            </div>
+          </button>
         </section>
 
         {/* Tabs “pill” igual no Admin */}
@@ -371,6 +416,7 @@ export function MemberDashboard({ user, onLogout }) {
                   Estatísticas básicas de uso (quantos downloads, dias ativos,
                   segmentos mais consumidos)
                 </li>
+                <li>Gestão de perfil e alteração de senha</li>
               </ul>
             </div>
           </div>
@@ -381,6 +427,8 @@ export function MemberDashboard({ user, onLogout }) {
         {activeTab === "library" && <MemberPdfsLibraryPanel />}
 
         {activeTab === "stats" && <MemberStatsPanel />}
+
+        {activeTab === "profile" && <MemberProfilePanel />}
       </main>
     </div>
   );

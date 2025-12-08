@@ -6,6 +6,10 @@ import { AdminUsersTab } from "../components/AdminUsersTab";
 import { AdminMetricsTab } from "../components/AdminMetricsTab";
 import { AdminPDFsTab } from "../components/AdminPDFsTab";
 import { AdminLoginLogsTab } from "../components/AdminLoginLogsTab";
+import { AdminMembersTab } from "../components/AdminMembersTab";
+import { AdminViewsMetrics } from "../components/AdminViewsMetrics";
+import { AdminDownloadsMetrics } from "../components/AdminDownloadsMetrics";
+import { AdminArticlesTab } from "../components/AdminArticlesTab";
 
 // ---------- Visão geral (mesma lógica que usávamos no App.jsx) ----------
 function AdminOverviewTab() {
@@ -130,16 +134,24 @@ export function AdminDashboard({ user, onLogout }) {
   const tabs = [
     { id: "overview", label: "Visão geral" },
     { id: "users", label: "Usuários & permissões" },
+    { id: "members", label: "Membros" },
     { id: "metrics", label: "Métricas" },
     { id: "pdfs", label: "PDFs" },
+    { id: "articles", label: "Artigos" }, // 👈 nova aba
+    { id: "downloads_detail", label: "Downloads detalhado" },
+    { id: "views_detail", label: "Views detalhado" },
     { id: "login_logs", label: "Login logs" },
   ];
 
   let ActiveTabComponent = null;
   if (activeTab === "overview") ActiveTabComponent = AdminOverviewTab;
   if (activeTab === "users") ActiveTabComponent = AdminUsersTab;
+  if (activeTab === "members") ActiveTabComponent = AdminMembersTab;
   if (activeTab === "metrics") ActiveTabComponent = AdminMetricsTab;
   if (activeTab === "pdfs") ActiveTabComponent = AdminPDFsTab;
+  if (activeTab === "articles") ActiveTabComponent = AdminArticlesTab;
+  if (activeTab === "downloads_detail") ActiveTabComponent = AdminDownloadsMetrics;
+  if (activeTab === "views_detail") ActiveTabComponent = AdminViewsMetrics;
   if (activeTab === "login_logs") ActiveTabComponent = AdminLoginLogsTab;
 
   return (
@@ -235,6 +247,7 @@ export function AdminDashboard({ user, onLogout }) {
             gap: "0.85rem",
           }}
         >
+          {/* Visão geral */}
           <button
             type="button"
             onClick={() => setActiveTab("overview")}
@@ -278,6 +291,7 @@ export function AdminDashboard({ user, onLogout }) {
             </div>
           </button>
 
+          {/* Usuários & permissões */}
           <button
             type="button"
             onClick={() => setActiveTab("users")}
@@ -321,6 +335,51 @@ export function AdminDashboard({ user, onLogout }) {
             </div>
           </button>
 
+          {/* Membros */}
+          <button
+            type="button"
+            onClick={() => setActiveTab("members")}
+            style={{
+              textAlign: "left",
+              padding: "0.9rem 1rem",
+              borderRadius: "0.9rem",
+              border:
+                activeTab === "members"
+                  ? "1px solid rgba(132,204,22,0.7)"
+                  : "1px solid #1f2937",
+              background:
+                activeTab === "members"
+                  ? "radial-gradient(circle at top left, rgba(132,204,22,0.25), #020617 70%)"
+                  : "#020617",
+              cursor: "pointer",
+            }}
+          >
+            <div
+              style={{
+                fontSize: "0.8rem",
+                textTransform: "uppercase",
+                letterSpacing: "0.08em",
+                color: "#9ca3af",
+                marginBottom: "0.15rem",
+              }}
+            >
+              Comunidade
+            </div>
+            <div
+              style={{
+                fontSize: "0.95rem",
+                fontWeight: 600,
+                marginBottom: "0.15rem",
+              }}
+            >
+              Membros
+            </div>
+            <div style={{ fontSize: "0.8rem", color: "#6b7280" }}>
+              Foco em quem já está dentro da área de membros.
+            </div>
+          </button>
+
+          {/* Métricas resumidas */}
           <button
             type="button"
             onClick={() => setActiveTab("metrics")}
@@ -360,10 +419,11 @@ export function AdminDashboard({ user, onLogout }) {
               Desempenho
             </div>
             <div style={{ fontSize: "0.8rem", color: "#6b7280" }}>
-              Downloads, views e logins por período.
+              Downloads, views e logins por período (resumo).
             </div>
           </button>
 
+          {/* PDFs */}
           <button
             type="button"
             onClick={() => setActiveTab("pdfs")}
@@ -407,6 +467,139 @@ export function AdminDashboard({ user, onLogout }) {
             </div>
           </button>
 
+          {/* Artigos (CRUD) */}
+          <button
+            type="button"
+            onClick={() => setActiveTab("articles")}
+            style={{
+              textAlign: "left",
+              padding: "0.9rem 1rem",
+              borderRadius: "0.9rem",
+              border:
+                activeTab === "articles"
+                  ? "1px solid rgba(234,179,8,0.7)"
+                  : "1px solid #1f2937",
+              background:
+                activeTab === "articles"
+                  ? "radial-gradient(circle at top left, rgba(234,179,8,0.25), #020617 70%)"
+                  : "#020617",
+              cursor: "pointer",
+            }}
+          >
+            <div
+              style={{
+                fontSize: "0.8rem",
+                textTransform: "uppercase",
+                letterSpacing: "0.08em",
+                color: "#9ca3af",
+                marginBottom: "0.15rem",
+              }}
+            >
+              Conteúdo
+            </div>
+            <div
+              style={{
+                fontSize: "0.95rem",
+                fontWeight: 600,
+                marginBottom: "0.15rem",
+              }}
+            >
+              Artigos
+            </div>
+            <div style={{ fontSize: "0.8rem", color: "#6b7280" }}>
+              CRUD de artigos, segmento e regra de acesso (free/cadastro/membros).
+            </div>
+          </button>
+
+          {/* Downloads detalhado */}
+          <button
+            type="button"
+            onClick={() => setActiveTab("downloads_detail")}
+            style={{
+              textAlign: "left",
+              padding: "0.9rem 1rem",
+              borderRadius: "0.9rem",
+              border:
+                activeTab === "downloads_detail"
+                  ? "1px solid rgba(249,115,22,0.7)"
+                  : "1px solid #1f2937",
+              background:
+                activeTab === "downloads_detail"
+                  ? "radial-gradient(circle at top left, rgba(249,115,22,0.25), #020617 70%)"
+                  : "#020617",
+              cursor: "pointer",
+            }}
+          >
+            <div
+              style={{
+                fontSize: "0.8rem",
+                textTransform: "uppercase",
+                letterSpacing: "0.08em",
+                color: "#9ca3af",
+                marginBottom: "0.15rem",
+              }}
+            >
+              Métricas
+            </div>
+            <div
+              style={{
+                fontSize: "0.95rem",
+                fontWeight: 600,
+                marginBottom: "0.15rem",
+              }}
+            >
+              Downloads (detalhe)
+            </div>
+            <div style={{ fontSize: "0.8rem", color: "#6b7280" }}>
+              Lista completa de downloads com filtros avançados.
+            </div>
+          </button>
+
+          {/* Views detalhado */}
+          <button
+            type="button"
+            onClick={() => setActiveTab("views_detail")}
+            style={{
+              textAlign: "left",
+              padding: "0.9rem 1rem",
+              borderRadius: "0.9rem",
+              border:
+                activeTab === "views_detail"
+                  ? "1px solid rgba(147,51,234,0.7)"
+                  : "1px solid #1f2937",
+              background:
+                activeTab === "views_detail"
+                  ? "radial-gradient(circle at top left, rgba(147,51,234,0.25), #020617 70%)"
+                  : "#020617",
+              cursor: "pointer",
+            }}
+          >
+            <div
+              style={{
+                fontSize: "0.8rem",
+                textTransform: "uppercase",
+                letterSpacing: "0.08em",
+                color: "#9ca3af",
+                marginBottom: "0.15rem",
+              }}
+            >
+              Métricas
+            </div>
+            <div
+              style={{
+                fontSize: "0.95rem",
+                fontWeight: 600,
+                marginBottom: "0.15rem",
+              }}
+            >
+              Views (detalhe)
+            </div>
+            <div style={{ fontSize: "0.8rem", color: "#6b7280" }}>
+              Histórico de visualizações de artigos com filtros.
+            </div>
+          </button>
+
+          {/* Login logs */}
           <button
             type="button"
             onClick={() => setActiveTab("login_logs")}
