@@ -1,11 +1,13 @@
 // frontend/src/pages/AdminDashboard.jsx
-import React, { useEffect, useState } from "react";
+import React, { useState, useEffect } from "react";
 import { api } from "../services/api";
+
 import { AdminUsersTab } from "../components/AdminUsersTab";
 import { AdminMetricsTab } from "../components/AdminMetricsTab";
 import { AdminPDFsTab } from "../components/AdminPDFsTab";
+import { AdminLoginLogsTab } from "../components/AdminLoginLogsTab";
 
-// ---------- Aba de visão geral (usa /admin/overview) ----------
+// ---------- Visão geral (mesma lógica que usávamos no App.jsx) ----------
 function AdminOverviewTab() {
   const [loading, setLoading] = useState(false);
   const [overview, setOverview] = useState(null);
@@ -121,15 +123,16 @@ function AdminOverviewTab() {
   );
 }
 
-// ---------- Admin Dashboard ----------
+// ---------- Dashboard Admin ----------
 export function AdminDashboard({ user, onLogout }) {
   const [activeTab, setActiveTab] = useState("overview");
 
   const tabs = [
     { id: "overview", label: "Visão geral" },
-    { id: "users", label: "Usuários" },
+    { id: "users", label: "Usuários & permissões" },
     { id: "metrics", label: "Métricas" },
     { id: "pdfs", label: "PDFs" },
+    { id: "login_logs", label: "Login logs" },
   ];
 
   let ActiveTabComponent = null;
@@ -137,6 +140,7 @@ export function AdminDashboard({ user, onLogout }) {
   if (activeTab === "users") ActiveTabComponent = AdminUsersTab;
   if (activeTab === "metrics") ActiveTabComponent = AdminMetricsTab;
   if (activeTab === "pdfs") ActiveTabComponent = AdminPDFsTab;
+  if (activeTab === "login_logs") ActiveTabComponent = AdminLoginLogsTab;
 
   return (
     <div
@@ -270,7 +274,7 @@ export function AdminDashboard({ user, onLogout }) {
               Visão geral
             </div>
             <div style={{ fontSize: "0.8rem", color: "#6b7280" }}>
-              Resumo de usuários, artigos, downloads e views.
+              Resumo rápido de usuários, artigos, downloads e views.
             </div>
           </button>
 
@@ -326,11 +330,11 @@ export function AdminDashboard({ user, onLogout }) {
               borderRadius: "0.9rem",
               border:
                 activeTab === "metrics"
-                  ? "1px solid rgba(249,115,22,0.7)"
+                  ? "1px solid rgba(56,189,248,0.7)"
                   : "1px solid #1f2937",
               background:
                 activeTab === "metrics"
-                  ? "radial-gradient(circle at top left, rgba(249,115,22,0.25), #020617 70%)"
+                  ? "radial-gradient(circle at top left, rgba(56,189,248,0.25), #020617 70%)"
                   : "#020617",
               cursor: "pointer",
             }}
@@ -353,7 +357,7 @@ export function AdminDashboard({ user, onLogout }) {
                 marginBottom: "0.15rem",
               }}
             >
-              Uso da plataforma
+              Desempenho
             </div>
             <div style={{ fontSize: "0.8rem", color: "#6b7280" }}>
               Downloads, views e logins por período.
@@ -369,11 +373,11 @@ export function AdminDashboard({ user, onLogout }) {
               borderRadius: "0.9rem",
               border:
                 activeTab === "pdfs"
-                  ? "1px solid rgba(139,92,246,0.7)"
+                  ? "1px solid rgba(249,115,22,0.7)"
                   : "1px solid #1f2937",
               background:
                 activeTab === "pdfs"
-                  ? "radial-gradient(circle at top left, rgba(139,92,246,0.25), #020617 70%)"
+                  ? "radial-gradient(circle at top left, rgba(249,115,22,0.25), #020617 70%)"
                   : "#020617",
               cursor: "pointer",
             }}
@@ -387,7 +391,7 @@ export function AdminDashboard({ user, onLogout }) {
                 marginBottom: "0.15rem",
               }}
             >
-              Conteúdos
+              Biblioteca
             </div>
             <div
               style={{
@@ -396,15 +400,58 @@ export function AdminDashboard({ user, onLogout }) {
                 marginBottom: "0.15rem",
               }}
             >
-              Biblioteca de PDFs
+              PDFs
             </div>
             <div style={{ fontSize: "0.8rem", color: "#6b7280" }}>
-              Lista central dos PDFs disponíveis para os membros.
+              Gestão visual da biblioteca de PDFs.
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab("login_logs")}
+            style={{
+              textAlign: "left",
+              padding: "0.9rem 1rem",
+              borderRadius: "0.9rem",
+              border:
+                activeTab === "login_logs"
+                  ? "1px solid rgba(236,72,153,0.7)"
+                  : "1px solid #1f2937",
+              background:
+                activeTab === "login_logs"
+                  ? "radial-gradient(circle at top left, rgba(236,72,153,0.25), #020617 70%)"
+                  : "#020617",
+              cursor: "pointer",
+            }}
+          >
+            <div
+              style={{
+                fontSize: "0.8rem",
+                textTransform: "uppercase",
+                letterSpacing: "0.08em",
+                color: "#9ca3af",
+                marginBottom: "0.15rem",
+              }}
+            >
+              Segurança
+            </div>
+            <div
+              style={{
+                fontSize: "0.95rem",
+                fontWeight: 600,
+                marginBottom: "0.15rem",
+              }}
+            >
+              Login logs
+            </div>
+            <div style={{ fontSize: "0.8rem", color: "#6b7280" }}>
+              Visualize tentativas de login, sucessos e falhas.
             </div>
           </button>
         </section>
 
-        {/* Tabs “pill” para reforçar navegação */}
+        {/* Tabs “pill” */}
         <div
           style={{
             display: "inline-flex",

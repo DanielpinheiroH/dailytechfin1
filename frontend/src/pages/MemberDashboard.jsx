@@ -1,7 +1,8 @@
 // frontend/src/pages/MemberDashboard.jsx
 import React, { useState } from "react";
 import { MemberDownloadsPanel } from "../components/MemberDownloadsPanel";
-import { MemberStatsSummary } from "../components/MemberStatsSummary";
+import { MemberPdfsLibraryPanel } from "../components/MemberPdfsLibraryPanel";
+import { MemberStatsPanel } from "../components/MemberStatsPanel";
 
 export function MemberDashboard({ user, onLogout }) {
   const [activeTab, setActiveTab] = useState("overview");
@@ -9,7 +10,8 @@ export function MemberDashboard({ user, onLogout }) {
   const tabs = [
     { id: "overview", label: "Visão geral" },
     { id: "downloads", label: "Histórico de downloads" },
-    // futuro: { id: "stats", label: "Estatísticas" }
+    { id: "library", label: "Biblioteca de PDFs" },
+    { id: "stats", label: "Estatísticas" },
   ];
 
   return (
@@ -104,8 +106,8 @@ export function MemberDashboard({ user, onLogout }) {
             }}
           >
             Bem-vindo à sua área exclusiva do DailyTechFin. Aqui você acompanha
-            seus downloads, materiais já acessados e, em breve, recomendações
-            personalizadas.
+            seus downloads, acessa a biblioteca de PDFs e visualiza estatísticas
+            de uso da plataforma.
           </p>
           <p
             style={{
@@ -115,7 +117,7 @@ export function MemberDashboard({ user, onLogout }) {
           >
             Toda a parte de tracking já está funcionando no backend — downloads,
             visualizações e logins — agora estamos trazendo essas informações
-            para esse painel.
+            pra esse painel.
           </p>
         </section>
 
@@ -167,7 +169,7 @@ export function MemberDashboard({ user, onLogout }) {
               Visão geral
             </div>
             <div style={{ fontSize: "0.8rem", color: "#6b7280" }}>
-              Resumo rápido da sua conta e do que já foi liberado.
+              Resumo rápido da sua conta.
             </div>
           </button>
 
@@ -210,22 +212,26 @@ export function MemberDashboard({ user, onLogout }) {
               Histórico de downloads
             </div>
             <div style={{ fontSize: "0.8rem", color: "#6b7280" }}>
-              Veja tudo o que você já baixou e filtre por período.
+              Veja tudo o que você já baixou.
             </div>
           </button>
 
           <button
             type="button"
-            disabled
+            onClick={() => setActiveTab("library")}
             style={{
               textAlign: "left",
               padding: "0.9rem 1rem",
               borderRadius: "0.9rem",
-              border: "1px dashed #1f2937",
+              border:
+                activeTab === "library"
+                  ? "1px solid rgba(249,115,22,0.7)"
+                  : "1px solid #1f2937",
               background:
-                "radial-gradient(circle at top left, rgba(148,163,184,0.12), #020617 70%)",
-              cursor: "not-allowed",
-              opacity: 0.75,
+                activeTab === "library"
+                  ? "radial-gradient(circle at top left, rgba(249,115,22,0.25), #020617 70%)"
+                  : "#020617",
+              cursor: "pointer",
             }}
           >
             <div
@@ -237,7 +243,7 @@ export function MemberDashboard({ user, onLogout }) {
                 marginBottom: "0.15rem",
               }}
             >
-              Em breve
+              Biblioteca
             </div>
             <div
               style={{
@@ -246,10 +252,53 @@ export function MemberDashboard({ user, onLogout }) {
                 marginBottom: "0.15rem",
               }}
             >
-              Recomendações inteligentes
+              PDFs disponíveis
             </div>
             <div style={{ fontSize: "0.8rem", color: "#6b7280" }}>
-              Conteúdos sugeridos com base no seu uso dentro da plataforma.
+              Encontre e baixe os materiais liberados pra você.
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab("stats")}
+            style={{
+              textAlign: "left",
+              padding: "0.9rem 1rem",
+              borderRadius: "0.9rem",
+              border:
+                activeTab === "stats"
+                  ? "1px solid rgba(236,72,153,0.7)"
+                  : "1px solid #1f2937",
+              background:
+                activeTab === "stats"
+                  ? "radial-gradient(circle at top left, rgba(236,72,153,0.25), #020617 70%)"
+                  : "#020617",
+              cursor: "pointer",
+            }}
+          >
+            <div
+              style={{
+                fontSize: "0.8rem",
+                textTransform: "uppercase",
+                letterSpacing: "0.08em",
+                color: "#9ca3af",
+                marginBottom: "0.15rem",
+              }}
+            >
+              Insights
+            </div>
+            <div
+              style={{
+                fontSize: "0.95rem",
+                fontWeight: 600,
+                marginBottom: "0.15rem",
+              }}
+            >
+              Estatísticas
+            </div>
+            <div style={{ fontSize: "0.8rem", color: "#6b7280" }}>
+              Veja um resumo de como você usa a plataforma.
             </div>
           </button>
         </section>
@@ -290,45 +339,48 @@ export function MemberDashboard({ user, onLogout }) {
 
         {/* Conteúdo da aba */}
         {activeTab === "overview" && (
-          <>
-            <MemberStatsSummary />
-            <div className="admin-card">
-              <div className="admin-card-header">
-                <h2 className="admin-card-title">Visão geral</h2>
-                <p className="admin-card-subtitle">
-                  Um resumo simples da sua área de membro. Aos poucos vamos
-                  trazendo mais dados pra cá.
-                </p>
-              </div>
-              <div style={{ padding: "0.75rem 1rem 1rem" }}>
-                <p
-                  style={{
-                    fontSize: "0.9rem",
-                    color: "#9ca3af",
-                    marginBottom: "0.5rem",
-                  }}
-                >
-                  Por enquanto, o foco está no histórico de downloads. Em breve,
-                  você verá aqui:
-                </p>
-                <ul
-                  style={{
-                    fontSize: "0.85rem",
-                    color: "#9ca3af",
-                    paddingLeft: "1rem",
-                    listStyle: "disc",
-                  }}
-                >
-                  <li>Resumo de PDFs mais baixados por você</li>
-                  <li>Artigos mais acessados</li>
-                  <li>Recomendações de leitura com base no seu uso</li>
-                </ul>
-              </div>
+          <div className="admin-card">
+            <div className="admin-card-header">
+              <h2 className="admin-card-title">Visão geral</h2>
+              <p className="admin-card-subtitle">
+                Um resumo simples da sua área de membro. Aos poucos vamos
+                trazendo mais dados pra cá.
+              </p>
             </div>
-          </>
+            <div style={{ padding: "0.75rem 1rem 1rem" }}>
+              <p
+                style={{
+                  fontSize: "0.9rem",
+                  color: "#9ca3af",
+                  marginBottom: "0.5rem",
+                }}
+              >
+                Já estão disponíveis:
+              </p>
+              <ul
+                style={{
+                  fontSize: "0.85rem",
+                  color: "#9ca3af",
+                  paddingLeft: "1rem",
+                  listStyle: "disc",
+                }}
+              >
+                <li>Histórico completo de downloads</li>
+                <li>Biblioteca com PDFs liberados pra sua conta</li>
+                <li>
+                  Estatísticas básicas de uso (quantos downloads, dias ativos,
+                  segmentos mais consumidos)
+                </li>
+              </ul>
+            </div>
+          </div>
         )}
 
         {activeTab === "downloads" && <MemberDownloadsPanel />}
+
+        {activeTab === "library" && <MemberPdfsLibraryPanel />}
+
+        {activeTab === "stats" && <MemberStatsPanel />}
       </main>
     </div>
   );

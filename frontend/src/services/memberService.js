@@ -1,7 +1,10 @@
 // frontend/src/services/memberService.js
 import { api } from "./api";
 
+// -------------------------------------------------------------------
 // Histórico de downloads do membro logado
+// GET /member/downloads?start=YYYY-MM-DD&end=YYYY-MM-DD (opcional)
+// -------------------------------------------------------------------
 export async function getMyDownloads(params = {}) {
   const { data } = await api.get("/member/downloads", { params });
 
@@ -15,7 +18,10 @@ export async function getMyDownloads(params = {}) {
   return [];
 }
 
+// -------------------------------------------------------------------
 // Resumo/estatísticas pessoais do membro logado
+// GET /member/stats
+// -------------------------------------------------------------------
 export async function getMyStats() {
   const { data } = await api.get("/member/stats");
 
@@ -33,4 +39,21 @@ export async function getMyStats() {
   }
 
   return data;
+}
+
+// -------------------------------------------------------------------
+// Biblioteca de PDFs disponíveis para o membro
+// GET /member/pdfs?search=&segmento=&categoria=  (exemplo de filtros)
+// Ajuste a rota/params se o backend estiver diferente.
+// -------------------------------------------------------------------
+export async function getMyPdfs(params = {}) {
+  const { data } = await api.get("/member/pdfs", { params });
+
+  if (Array.isArray(data)) {
+    return data;
+  }
+  if (data && Array.isArray(data.data)) {
+    return data.data;
+  }
+  return [];
 }
