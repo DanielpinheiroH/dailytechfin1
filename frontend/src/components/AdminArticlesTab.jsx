@@ -1,112 +1,154 @@
 // frontend/src/components/AdminArticlesTab.jsx
 import React, { useEffect, useState } from "react";
-import {
-  listArticles,
-  createArticle,
-  updateArticle,
-  deleteArticle,
-  attachPdfsToArticle,
-} from "../services/articlesService";
-import { listPdfs } from "../services/pdfsService"; // ajuste o nome se for diferente
+import { api } from "../services/api";
 
-const ACCESS_RULE_OPTIONS = [
-  { value: "free", label: "Livre" },
-  { value: "requires_signup", label: "Exige cadastro" },
-  { value: "members_only", label: "Apenas membros" },
-];
+const containerStyle = {
+  display: "grid",
+  gridTemplateColumns: "minmax(0, 2fr) minmax(0, 1.4fr)",
+  gap: "1rem",
+  alignItems: "flex-start",
+};
+
+const cardStyle = {
+  borderRadius: "0.75rem",
+  background: "#020617",
+  border: "1px solid #1f2937",
+  padding: "1rem 1.1rem",
+};
+
+const labelStyle = {
+  fontSize: "0.8rem",
+  marginBottom: "0.25rem",
+};
+
+const inputStyle = {
+  padding: "0.5rem",
+  borderRadius: "0.375rem",
+  border: "1px solid #374151",
+  background: "#020617",
+  color: "#e5e7eb",
+  fontSize: "0.8rem",
+};
+
+const textareaStyle = {
+  ...inputStyle,
+  minHeight: "140px",
+  resize: "vertical",
+};
+
+const selectStyle = {
+  ...inputStyle,
+};
+
+const smallHelp = {
+  fontSize: "0.75rem",
+  color: "#9ca3af",
+  marginTop: "0.15rem",
+};
+
+const badge = {
+  display: "inline-flex",
+  alignItems: "center",
+  padding: "0.15rem 0.45rem",
+  borderRadius: "999px",
+  fontSize: "0.7rem",
+  fontWeight: 500,
+};
+
+function accessRuleLabel(rule) {
+  switch (rule) {
+    case "signup":
+      return "Exige cadastro";
+    case "member":
+      return "Só membros";
+    case "free":
+    default:
+      return "Livre";
+  }
+}
+
+function accessRuleColor(rule) {
+  switch (rule) {
+    case "signup":
+      return { background: "rgba(59,130,246,0.18)", color: "#bfdbfe" };
+    case "member":
+      return { background: "rgba(249,115,22,0.18)", color: "#fed7aa" };
+    case "free":
+    default:
+      return { background: "rgba(34,197,94,0.18)", color: "#bbf7d0" };
+  }
+}
 
 export function AdminArticlesTab() {
-  const [loading, setLoading] = useState(false);
   const [articles, setArticles] = useState([]);
-  const [error, setError] = useState("");
+  const [loadingList, setLoadingList] = useState(false);
+  const [errorList, setErrorList] = useState(null);
 
-  // filtros
-  const [q, setQ] = useState("");
-  const [segment, setSegment] = useState("");
-  const [status, setStatus] = useState("");
-  const [accessRuleFilter, setAccessRuleFilter] = useState("");
+  const [pdfs, setPdfs] = useState([]);
+  const [loadingPdfs, setLoadingPdfs] = useState(false);
 
-  // paginação simples (por enquanto fixo)
-  const [limit] = useState(50);
-  const [offset] = useState(0);
+  // filtros da listagem
+  const [filterQ, setFilterQ] = useState("");
+  const [filterSegment, setFilterSegment] = useState("");
+  const [filterPublished, setFilterPublished] = useState("all"); // all | published | draft
 
-  // modal
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [editingArticle, setEditingArticle] = useState(null);
-
-  // campos do form
+  // form (create/edit)
+  const [editingId, setEditingId] = useState(null);
   const [title, setTitle] = useState("");
-  const [slug, setSlug] = useState("");
-  const [segmentField, setSegmentField] = useState("");
-  const [statusField, setStatusField] = useState("draft");
+  const [segment, setSegment] = useState("");
+  const [content, setContent] = useState("");
+  const [isPublished, setIsPublished] = useState(false);
   const [accessRule, setAccessRule] = useState("free");
-
-  // PDFs para vincular
-  const [allPdfs, setAllPdfs] = useState([]);
   const [selectedPdfIds, setSelectedPdfIds] = useState([]);
 
-  function resetForm() {
-    setTitle("");
-    setSlug("");
-    setSegmentField("");
-    setStatusField("draft");
-    setAccessRule("free");
-    setSelectedPdfIds([]);
-    setEditingArticle(null);
-  }
+  const [saving, setSaving] = useState(false);
+  const [errorForm, setErrorForm] = useState(null);
+  const [successForm, setSuccessForm] = useState(null);
 
-  function openCreateModal() {
-    resetForm();
-    setIsModalOpen(true);
-  }
-
-  function openEditModal(article) {
-    setEditingArticle(article);
-    setTitle(article.title || "");
-    setSlug(article.slug || "");
-    setSegmentField(article.segment || "");
-    setStatusField(article.status || "draft");
-    setAccessRule(article.access_rule || "free");
-    // se o back devolver algo como article.pdf_ids, já pré-seleciona
-    setSelectedPdfIds(article.pdf_ids || []);
-    setIsModalOpen(true);
-  }
-
+  // Carregar artigos
   async function loadArticles() {
     try {
-      setLoading(true);
-      setError("");
+      setLoadingList(true);
+      setErrorList(null);
 
-      const data = await listArticles({
-        q,
-        segment: segment || undefined,
-        status: status || undefined,
-        access_rule: accessRuleFilter || undefined,
-        limit,
-        offset,
-      });
+      const params = {
+        limit: 100,
+        offset: 0,
+      };
 
-      setArticles(data.data || []);
+      if (filterQ.trim() !== "") params.q = filterQ.trim();
+      if (filterSegment.trim() !== "") params.segment = filterSegment.trim();
+
+      if (filterPublished === "published") {
+        params.is_published = "1";
+      } else if (filterPublished === "draft") {
+        params.is_published = "0";
+      }
+
+      const { data } = await api.get("/articles/admin", { params });
+      setArticles(data?.data || []);
     } catch (err) {
       console.error("[AdminArticlesTab] Erro ao listar artigos:", err);
-      setError("Erro ao carregar artigos.");
+      const apiError = err?.response?.data?.error;
+      setErrorList(apiError || "Erro ao carregar artigos.");
     } finally {
-      setLoading(false);
+      setLoadingList(false);
     }
   }
 
+  // Carregar PDFs para seleção
   async function loadPdfs() {
     try {
-      const data = await listPdfs({
-        // se sua API aceitar filtros, coloque aqui; senão só lista tudo
-        limit: 500,
-        offset: 0,
+      setLoadingPdfs(true);
+      const { data } = await api.get("/pdfs/admin", {
+        params: { limit: 500, offset: 0 },
       });
-      // assumindo { data: [...] }
-      setAllPdfs(data.data || data || []);
+      setPdfs(data?.data || []);
     } catch (err) {
       console.error("[AdminArticlesTab] Erro ao listar PDFs:", err);
-      // não precisa travar a tela por causa disso
+      // não é fatal pro painel, então só logamos / silencioso
+    } finally {
+      setLoadingPdfs(false);
     }
   }
 
@@ -116,390 +158,760 @@ export function AdminArticlesTab() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  async function handleSubmitForm(e) {
+  async function handleApplyFilters(e) {
     e.preventDefault();
-    setLoading(true);
-    setError("");
+    await loadArticles();
+  }
 
+  function resetForm() {
+    setEditingId(null);
+    setTitle("");
+    setSegment("");
+    setContent("");
+    setIsPublished(false);
+    setAccessRule("free");
+    setSelectedPdfIds([]);
+    setErrorForm(null);
+    setSuccessForm(null);
+  }
+
+  async function handleEditArticle(articleId) {
     try {
-      const payload = {
-        title: title.trim(),
-        slug: slug.trim() || undefined,
-        segment: segmentField.trim() || undefined,
-        status: statusField,
-        access_rule: accessRule,
-      };
+      setErrorForm(null);
+      setSuccessForm(null);
+      setSaving(false);
 
-      let saved;
-      if (editingArticle) {
-        saved = await updateArticle(editingArticle.id, payload);
-      } else {
-        saved = await createArticle(payload);
-      }
+      // carrega dados completos + PDFs vinculados
+      const { data } = await api.get(`/articles/${articleId}/admin`);
+      setEditingId(articleId);
+      setTitle(data.title || "");
+      setSegment(data.segment || "");
+      setContent(data.content || "");
+      setIsPublished(!!data.is_published);
+      setAccessRule(data.access_rule || "free");
 
-      // vincular PDFs (se houver)
-      if (selectedPdfIds && selectedPdfIds.length > 0) {
-        try {
-          await attachPdfsToArticle(saved.id, selectedPdfIds);
-        } catch (attachErr) {
-          console.error(
-            "[AdminArticlesTab] Erro ao vincular PDFs ao artigo:",
-            attachErr
-          );
-          // não vou dar erro fatal aqui, mas poderia exibir um aviso
-        }
-      }
-
-      setIsModalOpen(false);
-      resetForm();
-      await loadArticles();
+      const pdfIdsFromArticle =
+        Array.isArray(data.pdfs) && data.pdfs.length > 0
+          ? data.pdfs.map((p) => p.id)
+          : [];
+      setSelectedPdfIds(pdfIdsFromArticle);
     } catch (err) {
-      console.error("[AdminArticlesTab] Erro ao salvar artigo:", err);
-      setError("Erro ao salvar artigo. Verifique os campos obrigatórios.");
-    } finally {
-      setLoading(false);
+      console.error("[AdminArticlesTab] Erro ao carregar artigo:", err);
+      const apiError = err?.response?.data?.error;
+      setErrorForm(apiError || "Erro ao carregar dados do artigo.");
     }
   }
 
-  async function handleDeleteArticle(article) {
-    if (
-      !window.confirm(
-        `Tem certeza que deseja excluir o artigo "${article.title}"?`
-      )
-    ) {
+  function handleTogglePdfSelection(pdfId) {
+    setSelectedPdfIds((prev) => {
+      if (prev.includes(pdfId)) {
+        return prev.filter((id) => id !== pdfId);
+      }
+      return [...prev, pdfId];
+    });
+  }
+
+  async function handleDeleteArticle(articleId) {
+    if (!window.confirm("Tem certeza que deseja excluir este artigo?")) {
       return;
     }
 
     try {
-      setLoading(true);
-      setError("");
-      await deleteArticle(article.id);
+      await api.delete(`/articles/${articleId}`);
+      if (editingId === articleId) resetForm();
       await loadArticles();
     } catch (err) {
       console.error("[AdminArticlesTab] Erro ao excluir artigo:", err);
-      setError("Erro ao excluir artigo.");
-    } finally {
-      setLoading(false);
+      const apiError = err?.response?.data?.error;
+      alert(apiError || "Erro ao excluir artigo.");
     }
   }
 
-  function togglePdfSelection(id) {
-    setSelectedPdfIds((current) =>
-      current.includes(id)
-        ? current.filter((x) => x !== id)
-        : [...current, id]
-    );
-  }
-
-  function handleFilterSubmit(e) {
+  async function handleSubmit(e) {
     e.preventDefault();
-    loadArticles();
+    setSaving(true);
+    setErrorForm(null);
+    setSuccessForm(null);
+
+    try {
+      if (!title.trim()) {
+        setErrorForm("Título é obrigatório.");
+        setSaving(false);
+        return;
+      }
+
+      const payload = {
+        title: title.trim(),
+        segment: segment.trim() || null,
+        content: content || null,
+        is_published: !!isPublished,
+        access_rule: accessRule,
+        pdf_ids: selectedPdfIds,
+      };
+
+      if (editingId) {
+        await api.put(`/articles/${editingId}`, payload);
+        setSuccessForm("Artigo atualizado com sucesso.");
+      } else {
+        await api.post("/articles", payload);
+        setSuccessForm("Artigo criado com sucesso.");
+      }
+
+      await loadArticles();
+    } catch (err) {
+      console.error("[AdminArticlesTab] Erro ao salvar artigo:", err);
+      const apiError = err?.response?.data?.error;
+      setErrorForm(apiError || "Erro ao salvar artigo.");
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
-    <div className="admin-card">
-      <div className="admin-card-header">
-        <h2 className="admin-card-title">Artigos</h2>
-        <p className="admin-card-subtitle">
-          Criar, editar e excluir artigos; definir regras de acesso e anexar PDFs.
+    <div style={{ marginTop: "0.75rem", display: "flex", flexDirection: "column", gap: "1rem" }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
+        <h2 style={{ fontSize: "1rem", fontWeight: 600 }}>Artigos</h2>
+        <p style={{ fontSize: "0.8rem", color: "#9ca3af" }}>
+          CRUD completo de artigos: listar, criar, editar, excluir e vincular PDFs.
         </p>
       </div>
 
-      {/* Filtros */}
-      <form className="admin-filters-row" onSubmit={handleFilterSubmit}>
-        <input
-          type="text"
-          placeholder="Buscar por título ou slug..."
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          className="admin-input"
-        />
+      <div style={containerStyle}>
+        {/* LISTA DE ARTIGOS */}
+        <div style={{ ...cardStyle, minHeight: "260px" }}>
+          {/* Filtros */}
+          <form
+            onSubmit={handleApplyFilters}
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))",
+              gap: "0.75rem",
+              marginBottom: "0.9rem",
+            }}
+          >
+            <div style={{ display: "flex", flexDirection: "column" }}>
+              <label style={labelStyle}>Buscar</label>
+              <input
+                type="text"
+                value={filterQ}
+                onChange={(e) => setFilterQ(e.target.value)}
+                placeholder="título, slug, segmento..."
+                style={inputStyle}
+              />
+            </div>
 
-        <input
-          type="text"
-          placeholder="Segmento (ex: bancos, corretoras...)"
-          value={segment}
-          onChange={(e) => setSegment(e.target.value)}
-          className="admin-input"
-        />
+            <div style={{ display: "flex", flexDirection: "column" }}>
+              <label style={labelStyle}>Segmento</label>
+              <input
+                type="text"
+                value={filterSegment}
+                onChange={(e) => setFilterSegment(e.target.value)}
+                placeholder="ex: bancos, corretoras..."
+                style={inputStyle}
+              />
+            </div>
 
-        <select
-          value={status}
-          onChange={(e) => setStatus(e.target.value)}
-          className="admin-select"
-        >
-          <option value="">Todos os status</option>
-          <option value="draft">Rascunho</option>
-          <option value="published">Publicado</option>
-        </select>
+            <div style={{ display: "flex", flexDirection: "column" }}>
+              <label style={labelStyle}>Status</label>
+              <select
+                value={filterPublished}
+                onChange={(e) => setFilterPublished(e.target.value)}
+                style={selectStyle}
+              >
+                <option value="all">Todos</option>
+                <option value="published">Publicados</option>
+                <option value="draft">Rascunhos</option>
+              </select>
+            </div>
 
-        <select
-          value={accessRuleFilter}
-          onChange={(e) => setAccessRuleFilter(e.target.value)}
-          className="admin-select"
-        >
-          <option value="">Todas as regras</option>
-          {ACCESS_RULE_OPTIONS.map((opt) => (
-            <option key={opt.value} value={opt.value}>
-              {opt.label}
-            </option>
-          ))}
-        </select>
+            <div
+              style={{
+                display: "flex",
+                alignItems: "flex-end",
+              }}
+            >
+              <button
+                type="submit"
+                disabled={loadingList}
+                style={{
+                  padding: "0.55rem 1rem",
+                  borderRadius: "0.5rem",
+                  border: "none",
+                  background: loadingList ? "#4b5563" : "#3b82f6",
+                  color: "#f9fafb",
+                  fontWeight: 600,
+                  fontSize: "0.8rem",
+                  cursor: loadingList ? "default" : "pointer",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                {loadingList ? "Carregando..." : "Aplicar filtros"}
+              </button>
+            </div>
+          </form>
 
-        <button type="submit" className="admin-button-secondary">
-          Filtrar
-        </button>
+          {errorList && (
+            <div
+              style={{
+                marginBottom: "0.75rem",
+                padding: "0.65rem 0.75rem",
+                borderRadius: "0.65rem",
+                background: "#7f1d1d",
+                color: "#fecaca",
+                fontSize: "0.8rem",
+              }}
+            >
+              {errorList}
+            </div>
+          )}
 
-        <button
-          type="button"
-          onClick={openCreateModal}
-          className="admin-button-primary"
-        >
-          Novo artigo
-        </button>
-      </form>
-
-      {error && <div className="admin-alert-error">{error}</div>}
-
-      <div className="admin-table-wrapper">
-        {loading ? (
-          <div className="admin-loading">Carregando artigos...</div>
-        ) : articles.length === 0 ? (
-          <div className="admin-empty">
-            Nenhum artigo encontrado com os filtros atuais.
-          </div>
-        ) : (
-          <table className="admin-table">
-            <thead>
-              <tr>
-                <th>ID</th>
-                <th>Título</th>
-                <th>Slug</th>
-                <th>Segmento</th>
-                <th>Status</th>
-                <th>Regra de acesso</th>
-                <th style={{ textAlign: "right" }}>Ações</th>
-              </tr>
-            </thead>
-            <tbody>
-              {articles.map((a) => (
-                <tr key={a.id}>
-                  <td>{a.id}</td>
-                  <td>{a.title}</td>
-                  <td>{a.slug || "-"}</td>
-                  <td>{a.segment || "-"}</td>
-                  <td>{a.status || "-"}</td>
-                  <td>
-                    {(() => {
-                      if (a.access_rule === "requires_signup")
-                        return "Exige cadastro";
-                      if (a.access_rule === "members_only")
-                        return "Apenas membros";
-                      return "Livre";
-                    })()}
-                  </td>
-                  <td
+          <div
+            style={{
+              maxHeight: "420px",
+              overflow: "auto",
+              borderRadius: "0.5rem",
+              border: "1px solid #111827",
+            }}
+          >
+            <table
+              style={{
+                width: "100%",
+                borderCollapse: "collapse",
+                fontSize: "0.78rem",
+              }}
+            >
+              <thead>
+                <tr
+                  style={{
+                    background: "#020617",
+                    position: "sticky",
+                    top: 0,
+                    zIndex: 1,
+                  }}
+                >
+                  <th
                     style={{
-                      textAlign: "right",
+                      padding: "0.5rem 0.6rem",
+                      textAlign: "left",
+                      borderBottom: "1px solid #111827",
+                      color: "#9ca3af",
                       whiteSpace: "nowrap",
                     }}
                   >
-                    <button
-                      type="button"
-                      className="admin-button-ghost"
-                      onClick={() => openEditModal(a)}
-                    >
-                      Editar
-                    </button>
-                    <button
-                      type="button"
-                      className="admin-button-danger"
-                      style={{ marginLeft: "0.5rem" }}
-                      onClick={() => handleDeleteArticle(a)}
-                    >
-                      Excluir
-                    </button>
-                  </td>
+                    Título
+                  </th>
+                  <th
+                    style={{
+                      padding: "0.5rem 0.6rem",
+                      textAlign: "left",
+                      borderBottom: "1px solid #111827",
+                      color: "#9ca3af",
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    Segmento
+                  </th>
+                  <th
+                    style={{
+                      padding: "0.5rem 0.6rem",
+                      textAlign: "left",
+                      borderBottom: "1px solid #111827",
+                      color: "#9ca3af",
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    Regra acesso
+                  </th>
+                  <th
+                    style={{
+                      padding: "0.5rem 0.6rem",
+                      textAlign: "left",
+                      borderBottom: "1px solid #111827",
+                      color: "#9ca3af",
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    Status
+                  </th>
+                  <th
+                    style={{
+                      padding: "0.5rem 0.6rem",
+                      textAlign: "left",
+                      borderBottom: "1px solid #111827",
+                      color: "#9ca3af",
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    Views
+                  </th>
+                  <th
+                    style={{
+                      padding: "0.5rem 0.6rem",
+                      textAlign: "left",
+                      borderBottom: "1px solid #111827",
+                      color: "#9ca3af",
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    PDFs
+                  </th>
+                  <th
+                    style={{
+                      padding: "0.5rem 0.6rem",
+                      textAlign: "left",
+                      borderBottom: "1px solid #111827",
+                      color: "#9ca3af",
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    Ações
+                  </th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
-
-      {/* Modal de criar/editar */}
-      {isModalOpen && (
-        <div className="admin-modal-backdrop">
-          <div className="admin-modal">
-            <div className="admin-modal-header">
-              <h3 className="admin-modal-title">
-                {editingArticle ? "Editar artigo" : "Novo artigo"}
-              </h3>
-              <button
-                type="button"
-                className="admin-modal-close"
-                onClick={() => {
-                  setIsModalOpen(false);
-                  resetForm();
-                }}
-              >
-                ✕
-              </button>
-            </div>
-
-            <form
-              onSubmit={handleSubmitForm}
-              className="admin-modal-body"
-              style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}
-            >
-              <div>
-                <label className="admin-label">Título *</label>
-                <input
-                  type="text"
-                  required
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  className="admin-input"
-                />
-              </div>
-
-              <div>
-                <label className="admin-label">Slug (opcional)</label>
-                <input
-                  type="text"
-                  value={slug}
-                  onChange={(e) => setSlug(e.target.value)}
-                  placeholder="ex: guia-definitivo-renda-fixa"
-                  className="admin-input"
-                />
-              </div>
-
-              <div>
-                <label className="admin-label">Segmento (opcional)</label>
-                <input
-                  type="text"
-                  value={segmentField}
-                  onChange={(e) => setSegmentField(e.target.value)}
-                  placeholder="bancos, corretoras, fintechs..."
-                  className="admin-input"
-                />
-              </div>
-
-              <div style={{ display: "flex", gap: "0.75rem" }}>
-                <div style={{ flex: 1 }}>
-                  <label className="admin-label">Status</label>
-                  <select
-                    value={statusField}
-                    onChange={(e) => setStatusField(e.target.value)}
-                    className="admin-select"
-                  >
-                    <option value="draft">Rascunho</option>
-                    <option value="published">Publicado</option>
-                  </select>
-                </div>
-
-                <div style={{ flex: 1 }}>
-                  <label className="admin-label">Regra de acesso *</label>
-                  <select
-                    value={accessRule}
-                    onChange={(e) => setAccessRule(e.target.value)}
-                    className="admin-select"
-                    required
-                  >
-                    {ACCESS_RULE_OPTIONS.map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              {/* Seção de PDFs */}
-              <div>
-                <label className="admin-label">PDFs anexados a este artigo</label>
-                <div
-                  style={{
-                    maxHeight: "180px",
-                    overflow: "auto",
-                    borderRadius: "0.5rem",
-                    border: "1px solid #1f2937",
-                    padding: "0.5rem 0.75rem",
-                  }}
-                >
-                  {allPdfs.length === 0 ? (
-                    <div
+              </thead>
+              <tbody>
+                {(!articles || articles.length === 0) && (
+                  <tr>
+                    <td
+                      colSpan={7}
                       style={{
-                        fontSize: "0.8rem",
+                        padding: "0.75rem 0.9rem",
+                        textAlign: "center",
                         color: "#6b7280",
                       }}
                     >
-                      Nenhum PDF cadastrado ainda. Use a aba "PDFs" para subir
-                      arquivos e depois volte aqui para anexar.
-                    </div>
-                  ) : (
-                    allPdfs.map((pdf) => {
-                      const id = pdf.id;
-                      const isChecked = selectedPdfIds.includes(id);
-                      const label =
-                        pdf.original_name ||
-                        pdf.filename ||
-                        `PDF #${pdf.id}`;
-                      return (
-                        <label
-                          key={id}
+                      Nenhum artigo encontrado com os filtros atuais.
+                    </td>
+                  </tr>
+                )}
+
+                {articles.map((article) => (
+                  <tr
+                    key={article.id}
+                    style={{
+                      borderTop: "1px solid #111827",
+                    }}
+                  >
+                    <td
+                      style={{
+                        padding: "0.55rem 0.6rem",
+                        verticalAlign: "top",
+                      }}
+                    >
+                      <div
+                        style={{
+                          fontWeight: 500,
+                          marginBottom: "0.1rem",
+                          color: "#e5e7eb",
+                        }}
+                      >
+                        {article.title}
+                      </div>
+                      <div style={{ fontSize: "0.7rem", color: "#9ca3af" }}>
+                        slug: {article.slug}
+                      </div>
+                    </td>
+                    <td
+                      style={{
+                        padding: "0.55rem 0.6rem",
+                        verticalAlign: "top",
+                        fontSize: "0.78rem",
+                        color: "#e5e7eb",
+                      }}
+                    >
+                      {article.segment || "-"}
+                    </td>
+                    <td
+                      style={{
+                        padding: "0.55rem 0.6rem",
+                        verticalAlign: "top",
+                      }}
+                    >
+                      <span
+                        style={{
+                          ...badge,
+                          ...accessRuleColor(article.access_rule),
+                        }}
+                      >
+                        {accessRuleLabel(article.access_rule)}
+                      </span>
+                    </td>
+                    <td
+                      style={{
+                        padding: "0.55rem 0.6rem",
+                        verticalAlign: "top",
+                      }}
+                    >
+                      <span
+                        style={{
+                          ...badge,
+                          background: article.is_published
+                            ? "rgba(34,197,94,0.2)"
+                            : "rgba(148,163,184,0.2)",
+                          color: article.is_published ? "#bbf7d0" : "#e5e7eb",
+                        }}
+                      >
+                        {article.is_published ? "Publicado" : "Rascunho"}
+                      </span>
+                    </td>
+                    <td
+                      style={{
+                        padding: "0.55rem 0.6rem",
+                        verticalAlign: "top",
+                        fontSize: "0.78rem",
+                        color: "#e5e7eb",
+                      }}
+                    >
+                      {article.views_count ?? 0}
+                    </td>
+                    <td
+                      style={{
+                        padding: "0.55rem 0.6rem",
+                        verticalAlign: "top",
+                        fontSize: "0.78rem",
+                        color: "#e5e7eb",
+                      }}
+                    >
+                      {article.pdfs_count ?? 0}
+                    </td>
+                    <td
+                      style={{
+                        padding: "0.55rem 0.6rem",
+                        verticalAlign: "top",
+                      }}
+                    >
+                      <div
+                        style={{
+                          display: "flex",
+                          gap: "0.35rem",
+                          flexWrap: "wrap",
+                        }}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => handleEditArticle(article.id)}
                           style={{
-                            display: "flex",
-                            alignItems: "center",
-                            gap: "0.45rem",
-                            fontSize: "0.8rem",
-                            color: "#e5e7eb",
-                            padding: "0.25rem 0",
+                            padding: "0.3rem 0.6rem",
+                            borderRadius: "999px",
+                            border: "1px solid #3b82f6",
+                            background: "transparent",
+                            color: "#bfdbfe",
+                            fontSize: "0.75rem",
+                            cursor: "pointer",
                           }}
                         >
-                          <input
-                            type="checkbox"
-                            checked={isChecked}
-                            onChange={() => togglePdfSelection(id)}
-                          />
-                          <span>{label}</span>
-                        </label>
-                      );
-                    })
-                  )}
-                </div>
-              </div>
-
-              <div
-                className="admin-modal-footer"
-                style={{ display: "flex", justifyContent: "flex-end", gap: "0.75rem", marginTop: "0.5rem" }}
-              >
-                <button
-                  type="button"
-                  className="admin-button-secondary"
-                  onClick={() => {
-                    setIsModalOpen(false);
-                    resetForm();
-                  }}
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  className="admin-button-primary"
-                  disabled={loading}
-                >
-                  {loading
-                    ? "Salvando..."
-                    : editingArticle
-                    ? "Atualizar"
-                    : "Criar artigo"}
-                </button>
-              </div>
-            </form>
+                          Editar
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteArticle(article.id)}
+                          style={{
+                            padding: "0.3rem 0.6rem",
+                            borderRadius: "999px",
+                            border: "1px solid #ef4444",
+                            background: "transparent",
+                            color: "#fecaca",
+                            fontSize: "0.75rem",
+                            cursor: "pointer",
+                          }}
+                        >
+                          Excluir
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         </div>
-      )}
+
+        {/* FORMULÁRIO DE CRIAÇÃO/EDIÇÃO */}
+        <div style={cardStyle}>
+          <div
+            style={{
+              marginBottom: "0.75rem",
+              display: "flex",
+              justifyContent: "space-between",
+              gap: "0.5rem",
+              alignItems: "center",
+            }}
+          >
+            <div>
+              <h3 style={{ fontSize: "0.95rem", fontWeight: 600 }}>
+                {editingId ? "Editar artigo" : "Novo artigo"}
+              </h3>
+              <p style={{ fontSize: "0.8rem", color: "#9ca3af" }}>
+                Defina título, conteúdo, segmento, regra de acesso e PDFs
+                vinculados.
+              </p>
+            </div>
+            {editingId && (
+              <button
+                type="button"
+                onClick={resetForm}
+                style={{
+                  padding: "0.35rem 0.7rem",
+                  borderRadius: "999px",
+                  border: "1px solid #64748b",
+                  background: "transparent",
+                  color: "#e5e7eb",
+                  fontSize: "0.75rem",
+                  cursor: "pointer",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                Novo artigo
+              </button>
+            )}
+          </div>
+
+          {errorForm && (
+            <div
+              style={{
+                marginBottom: "0.6rem",
+                padding: "0.6rem 0.7rem",
+                borderRadius: "0.6rem",
+                background: "#7f1d1d",
+                color: "#fecaca",
+                fontSize: "0.8rem",
+              }}
+            >
+              {errorForm}
+            </div>
+          )}
+
+          {successForm && (
+            <div
+              style={{
+                marginBottom: "0.6rem",
+                padding: "0.6rem 0.7rem",
+                borderRadius: "0.6rem",
+                background: "#052e16",
+                color: "#bbf7d0",
+                fontSize: "0.8rem",
+              }}
+            >
+              {successForm}
+            </div>
+          )}
+
+          <form
+            onSubmit={handleSubmit}
+            style={{
+              display: "flex",
+              flexDirection: "column",
+              gap: "0.7rem",
+            }}
+          >
+            <div style={{ display: "flex", flexDirection: "column" }}>
+              <label style={labelStyle}>Título *</label>
+              <input
+                type="text"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                style={inputStyle}
+              />
+            </div>
+
+            <div style={{ display: "flex", flexDirection: "column" }}>
+              <label style={labelStyle}>Segmento</label>
+              <input
+                type="text"
+                value={segment}
+                onChange={(e) => setSegment(e.target.value)}
+                placeholder="ex: bancos, corretoras..."
+                style={inputStyle}
+              />
+            </div>
+
+            <div style={{ display: "flex", flexDirection: "column" }}>
+              <label style={labelStyle}>Regra de acesso</label>
+              <select
+                value={accessRule}
+                onChange={(e) => setAccessRule(e.target.value)}
+                style={selectStyle}
+              >
+                <option value="free">Livre</option>
+                <option value="signup">Exige cadastro</option>
+                <option value="member">Só membros</option>
+              </select>
+              <div style={smallHelp}>
+                Isso controla a experiência de quem vai baixar os PDFs / ler o
+                conteúdo.
+              </div>
+            </div>
+
+            <div style={{ display: "flex", flexDirection: "column" }}>
+              <label style={labelStyle}>Conteúdo (HTML / Markdown / texto)</label>
+              <textarea
+                value={content}
+                onChange={(e) => setContent(e.target.value)}
+                style={textareaStyle}
+                placeholder="Você pode colar o conteúdo bruto do artigo aqui..."
+              />
+            </div>
+
+            <div
+              style={{
+                display: "flex",
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: "0.75rem",
+              }}
+            >
+              <div style={{ display: "flex", flexDirection: "column" }}>
+                <label style={labelStyle}>Status</label>
+                <div
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "0.4rem",
+                  }}
+                >
+                  <input
+                    id="is_published_chk"
+                    type="checkbox"
+                    checked={isPublished}
+                    onChange={(e) => setIsPublished(e.target.checked)}
+                    style={{ cursor: "pointer" }}
+                  />
+                  <label
+                    htmlFor="is_published_chk"
+                    style={{ fontSize: "0.8rem", cursor: "pointer" }}
+                  >
+                    Artigo publicado
+                  </label>
+                </div>
+                <div style={smallHelp}>
+                  Desmarcado = rascunho (não aparece no site público).
+                </div>
+              </div>
+            </div>
+
+            {/* Seleção de PDFs */}
+            <div
+              style={{
+                display: "flex",
+                flexDirection: "column",
+                gap: "0.25rem",
+              }}
+            >
+              <label style={labelStyle}>PDFs vinculados a este artigo</label>
+              <div
+                style={{
+                  maxHeight: "150px",
+                  overflow: "auto",
+                  borderRadius: "0.45rem",
+                  border: "1px solid #111827",
+                  padding: "0.4rem 0.5rem",
+                  background: "#020617",
+                }}
+              >
+                {loadingPdfs && (
+                  <div
+                    style={{
+                      fontSize: "0.8rem",
+                      color: "#9ca3af",
+                      padding: "0.25rem 0.1rem",
+                    }}
+                  >
+                    Carregando PDFs...
+                  </div>
+                )}
+
+                {!loadingPdfs && (!pdfs || pdfs.length === 0) && (
+                  <div
+                    style={{
+                      fontSize: "0.8rem",
+                      color: "#6b7280",
+                      padding: "0.25rem 0.1rem",
+                    }}
+                  >
+                    Nenhum PDF cadastrado ainda.
+                  </div>
+                )}
+
+                {!loadingPdfs &&
+                  pdfs &&
+                  pdfs.map((pdf) => (
+                    <label
+                      key={pdf.id}
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "0.4rem",
+                        padding: "0.2rem 0.15rem",
+                        fontSize: "0.78rem",
+                        cursor: "pointer",
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={selectedPdfIds.includes(pdf.id)}
+                        onChange={() => handleTogglePdfSelection(pdf.id)}
+                        style={{ cursor: "pointer" }}
+                      />
+                      <span style={{ color: "#e5e7eb" }}>
+                        {pdf.original_name || pdf.filename || `PDF #${pdf.id}`}
+                      </span>
+                    </label>
+                  ))}
+              </div>
+              <div style={smallHelp}>
+                Esses PDFs vão aparecer como anexos/links desse artigo na área
+                de membros / downloads.
+              </div>
+            </div>
+
+            <div
+              style={{
+                marginTop: "0.6rem",
+                display: "flex",
+                justifyContent: "flex-end",
+                gap: "0.5rem",
+              }}
+            >
+              <button
+                type="button"
+                onClick={resetForm}
+                disabled={saving}
+                style={{
+                  padding: "0.55rem 1rem",
+                  borderRadius: "0.5rem",
+                  border: "1px solid #4b5563",
+                  background: "transparent",
+                  color: "#e5e7eb",
+                  fontSize: "0.8rem",
+                  cursor: saving ? "default" : "pointer",
+                }}
+              >
+                Limpar
+              </button>
+              <button
+                type="submit"
+                disabled={saving}
+                style={{
+                  padding: "0.55rem 1.1rem",
+                  borderRadius: "0.5rem",
+                  border: "none",
+                  background: saving ? "#4b5563" : "#22c55e",
+                  color: "#022c22",
+                  fontWeight: 600,
+                  fontSize: "0.8rem",
+                  cursor: saving ? "default" : "pointer",
+                }}
+              >
+                {saving
+                  ? "Salvando..."
+                  : editingId
+                  ? "Salvar alterações"
+                  : "Criar artigo"}
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
     </div>
   );
 }
