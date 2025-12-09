@@ -46,10 +46,10 @@ function ProtectedRoute({ user, requiredRole, children }) {
 }
 
 // Componente especial pra rota /admin
-function AdminRoute({ user, onLoggedIn }) {
+function AdminRoute({ user, onLoggedIn, onLogout }) {
   // Se já está logado como admin → dashboard
   if (user && user.role === "admin") {
-    return <AdminDashboard />;
+    return <AdminDashboard user={user} onLogout={onLogout} />;
   }
 
   // Se não está logado como admin → usa LoginPage,
@@ -123,6 +123,7 @@ export function AppRoot() {
         onChangeLang={setLang}
         user={user}
       />
+
       <main
         style={{
           minHeight: "100vh",
@@ -150,6 +151,7 @@ export function AppRoot() {
               <AdminRoute
                 user={user}
                 onLoggedIn={handleLoginSuccess}
+                onLogout={handleLogout}
               />
             }
           />

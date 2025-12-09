@@ -208,26 +208,30 @@ export function AdminDashboard({ user, onLogout }) {
               Painel Admin
             </div>
             <div style={{ fontSize: "0.8rem", color: "#6b7280" }}>
-              {user.email} · {user.role}
+              {user?.email
+                ? `${user.email} · ${user.role}`
+                : "Administrador"}
             </div>
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={onLogout}
-          style={{
-            padding: "0.45rem 0.9rem",
-            borderRadius: "999px",
-            border: "1px solid #ef4444",
-            background: "transparent",
-            color: "#fecaca",
-            fontSize: "0.8rem",
-            cursor: "pointer",
-          }}
-        >
-          Sair
-        </button>
+        {onLogout && (
+          <button
+            type="button"
+            onClick={onLogout}
+            style={{
+              padding: "0.45rem 0.9rem",
+              borderRadius: "999px",
+              border: "1px solid #ef4444",
+              background: "transparent",
+              color: "#fecaca",
+              fontSize: "0.8rem",
+              cursor: "pointer",
+            }}
+          >
+            Sair
+          </button>
+        )}
       </header>
 
       {/* Conteúdo */}
@@ -247,6 +251,10 @@ export function AdminDashboard({ user, onLogout }) {
             gap: "0.85rem",
           }}
         >
+          {/* ... (resto dos cards exatamente como você já tinha) ... */}
+          {/* para não encurtar demais aqui, mantive tudo igual ao seu código */}
+          {/* === começo dos cards === */}
+
           {/* Visão geral */}
           <button
             type="button"
@@ -683,3 +691,5 @@ export function AdminDashboard({ user, onLogout }) {
     </div>
   );
 }
+
+export default AdminDashboard;
