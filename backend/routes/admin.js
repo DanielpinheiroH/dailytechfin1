@@ -38,7 +38,10 @@ router.get("/overview", authRequired, adminOnly, (req, res) => {
 
     db.get(sqlUsers, [], (errUsers, rowUsers) => {
       if (errUsers) {
-        console.error("[admin/overview] Erro ao buscar resumo de usuários:", errUsers.message);
+        console.error(
+          "[admin/overview] Erro ao buscar resumo de usuários:",
+          errUsers.message
+        );
         return res
           .status(500)
           .json({ error: "Erro ao buscar resumo de usuários." });
@@ -62,7 +65,10 @@ router.get("/overview", authRequired, adminOnly, (req, res) => {
 
       db.get(sqlArticles, [], (errArt, rowArt) => {
         if (errArt) {
-          console.error("[admin/overview] Erro ao buscar resumo de artigos:", errArt.message);
+          console.error(
+            "[admin/overview] Erro ao buscar resumo de artigos:",
+            errArt.message
+          );
           return res
             .status(500)
             .json({ error: "Erro ao buscar resumo de artigos." });
@@ -86,7 +92,10 @@ router.get("/overview", authRequired, adminOnly, (req, res) => {
 
         db.get(sqlDownloads, [], (errDw, rowDw) => {
           if (errDw) {
-            console.error("[admin/overview] Erro ao buscar resumo de downloads:", errDw.message);
+            console.error(
+              "[admin/overview] Erro ao buscar resumo de downloads:",
+              errDw.message
+            );
             return res
               .status(500)
               .json({ error: "Erro ao buscar resumo de downloads." });
@@ -111,7 +120,10 @@ router.get("/overview", authRequired, adminOnly, (req, res) => {
 
           db.get(sqlViews, [], (errVw, rowVw) => {
             if (errVw) {
-              console.error("[admin/overview] Erro ao buscar resumo de views:", errVw.message);
+              console.error(
+                "[admin/overview] Erro ao buscar resumo de views:",
+                errVw.message
+              );
               return res
                 .status(500)
                 .json({ error: "Erro ao buscar resumo de views." });
@@ -144,8 +156,7 @@ router.get("/overview", authRequired, adminOnly, (req, res) => {
                   errTopDw.message
                 );
                 return res.status(500).json({
-                  error:
-                    "Erro ao buscar top segmentos de downloads.",
+                  error: "Erro ao buscar top segmentos de downloads.",
                 });
               }
 
@@ -173,8 +184,7 @@ router.get("/overview", authRequired, adminOnly, (req, res) => {
                     errTopVw.message
                   );
                   return res.status(500).json({
-                    error:
-                      "Erro ao buscar top segmentos de views.",
+                    error: "Erro ao buscar top segmentos de views.",
                   });
                 }
 
@@ -190,6 +200,70 @@ router.get("/overview", authRequired, adminOnly, (req, res) => {
           });
         });
       });
+    });
+  });
+});
+
+/**
+ * GET /admin/pdfs
+ * Lista PDFs cadastrados para o painel admin
+ * Query params:
+ *   - q      → busca por nome do PDF ou título do artigo
+ *   - limit  → default 50
+ *   - offset → default 0
+ */
+router.get("/pdfs", authRequired, adminOnly, (req, res) => {
+  const { q, limit: limitStr, offset: offsetStr } = req.query || {};
+
+  const limit = parseInt(limitStr, 10) || 50;
+  const offset = parseInt(offsetStr, 10) || 0;
+
+  let sql = `
+    SELECT
+      p.id,
+      p.filename,
+      p.original_name,
+      p.access_rule,
+      p.created_at,
+      p.article_id,
+      a.title   AS article_title,
+      a.segment AS segment
+    FROM pdfs p
+    LEFT JOIN articles a ON p.article_id = a.id
+    WHERE 1=1
+  `;
+  const params = [];
+
+  if (q && String(q).trim() !== "") {
+    const like = `%${String(q).trim()}%`;
+    sql += `
+      AND (
+        p.original_name LIKE ?
+        OR a.title LIKE ?
+      )
+    `;
+    params.push(like, like);
+  }
+
+  sql += `
+    ORDER BY p.created_at DESC
+    LIMIT ? OFFSET ?
+  `;
+  params.push(limit, offset);
+
+  db.all(sql, params, (err, rows) => {
+    if (err) {
+      console.error("[admin/pdfs] Erro ao listar PDFs:", err.message);
+      return res
+        .status(500)
+        .json({ error: "Erro ao listar PDFs para o admin." });
+    }
+
+    return res.json({
+      limit,
+      offset,
+      total: rows.length,
+      data: rows,
     });
   });
 });

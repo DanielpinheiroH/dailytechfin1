@@ -5,7 +5,6 @@ import {
   Routes,
   Route,
   Navigate,
-  useLocation,
 } from "react-router-dom";
 
 import {
@@ -21,31 +20,10 @@ import { MemberDashboard } from "./pages/MemberDashboard";
 import { PublicArticlesPage } from "./pages/PublicArticlesPage";
 import { MainHeader } from "./components/MainHeader";
 
-// Pequeno wrapper pra proteger rotas "normais" (member)
-function ProtectedRoute({ user, requiredRole, children }) {
-  const location = useLocation();
+// 👉 IMPORTA A TELA DE CRIAÇÃO DE ARTIGO
+import { AdminArticleCreatePage } from "./pages/AdminArticleCreatePage";
 
-  if (!user) {
-    return (
-      <Navigate
-        to="/login"
-        state={{ from: location.pathname }}
-        replace
-      />
-    );
-  }
-
-  if (requiredRole && user.role !== requiredRole) {
-    if (user.role === "admin") {
-      return <Navigate to="/admin" replace />;
-    }
-    return <Navigate to="/member" replace />;
-  }
-
-  return children;
-}
-
-// Componente especial pra rota /admin
+// Componente especial pra rota /admin (dashboard principal)
 function AdminRoute({ user, onLoggedIn, onLogout }) {
   // Se já está logado como admin → dashboard
   if (user && user.role === "admin") {
@@ -122,6 +100,7 @@ export function AppRoot() {
         currentLang={lang}
         onChangeLang={setLang}
         user={user}
+        onLogout={handleLogout}
       />
 
       <main
@@ -156,13 +135,33 @@ export function AppRoot() {
             }
           />
 
-          {/* área de membros (exige usuário logado com role "member" ou similar) */}
+          {/* ✅ NOVA ROTA: tela dedicada de criação de artigo */}
+          <Route
+            path="/admin/articles/new"
+            element={
+              user && user.role === "admin" ? (
+                <AdminArticleCreatePage user={user} onLogout={handleLogout} />
+              ) : (
+                // se não for admin, manda pra /admin, que resolve login/permissão
+                <Navigate to="/admin" replace />
+              )
+            }
+          />
+
+          {/* área de membros:
+              - se não tiver user → vai pro login
+              - se for admin → manda pro /admin
+              - se for member → MemberDashboard */}
           <Route
             path="/member"
             element={
-              <ProtectedRoute user={user} requiredRole="member">
-                <MemberDashboard onLogout={handleLogout} />
-              </ProtectedRoute>
+              !user ? (
+                <Navigate to="/login" replace />
+              ) : user.role !== "member" ? (
+                <Navigate to="/admin" replace />
+              ) : (
+                <MemberDashboard user={user} onLogout={handleLogout} />
+              )
             }
           />
 

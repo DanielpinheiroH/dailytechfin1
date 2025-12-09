@@ -71,6 +71,77 @@ router.get("/downloads", authRequired, (req, res) => {
 });
 
 /**
+ * GET /member/pdfs
+ * Biblioteca de PDFs disponíveis para o usuário logado.
+ *
+ * Query params opcionais:
+ *  - q       → busca por nome do PDF ou título do artigo
+ *  - segment → filtra por segmento
+ *  - limit   → default 100
+ *  - offset  → default 0
+ */
+router.get("/pdfs", authRequired, (req, res) => {
+  const { q, segment, limit: limitStr, offset: offsetStr } = req.query || {};
+
+  const limit = parseInt(limitStr, 10) || 100;
+  const offset = parseInt(offsetStr, 10) || 0;
+
+  let sql = `
+    SELECT
+      p.id,
+      p.filename,
+      p.original_name,
+      p.access_rule,
+      p.created_at,
+      p.article_id,
+      a.title   AS article_title,
+      a.segment AS segment
+    FROM pdfs p
+    LEFT JOIN articles a ON p.article_id = a.id
+    WHERE 1=1
+  `;
+  const params = [];
+
+  if (segment && String(segment).trim() !== "") {
+    sql += " AND a.segment = ?";
+    params.push(String(segment).trim());
+  }
+
+  if (q && String(q).trim() !== "") {
+    const like = `%${String(q).trim()}%`;
+    sql += `
+      AND (
+        p.original_name LIKE ?
+        OR a.title LIKE ?
+      )
+    `;
+    params.push(like, like);
+  }
+
+  sql += `
+    ORDER BY p.created_at DESC
+    LIMIT ? OFFSET ?
+  `;
+  params.push(limit, offset);
+
+  db.all(sql, params, (err, rows) => {
+    if (err) {
+      console.error("[member/pdfs] Erro ao listar PDFs de membro:", err.message);
+      return res
+        .status(500)
+        .json({ error: "Erro ao listar PDFs do membro." });
+    }
+
+    return res.json({
+      limit,
+      offset,
+      total: rows.length,
+      data: rows,
+    });
+  });
+});
+
+/**
  * GET /member/stats
  * Estatísticas pessoais do usuário logado:
  *  - total_downloads
@@ -103,9 +174,9 @@ router.get("/stats", authRequired, (req, res) => {
           "Erro ao buscar resumo de downloads do membro:",
           err.message
         );
-        return res
-          .status(500)
-          .json({ error: "Erro ao buscar resumo de downloads do membro." });
+        return res.status(500).json({
+          error: "Erro ao buscar resumo de downloads do membro.",
+        });
       }
 
       stats.resumo = {
@@ -133,8 +204,7 @@ router.get("/stats", authRequired, (req, res) => {
             err2.message
           );
           return res.status(500).json({
-            error:
-              "Erro ao buscar downloads por segmento do membro.",
+            error: "Erro ao buscar downloads por segmento do membro.",
           });
         }
 

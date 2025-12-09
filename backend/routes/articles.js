@@ -512,8 +512,35 @@ router.get("/", (req, res) => {
   `;
   db.all(sql, [], (err, rows) => {
     if (err) {
-      console.error("[articles] Erro ao listar artigos:", err.message);
-      return res.status(500).json({ error: "Erro ao listar artigos." });
+      console.error(
+        "[articles] Erro ao listar artigos (query completa):",
+        err.message
+      );
+
+      // Fallback: tenta uma query mais simples pra não quebrar o site
+      const fallbackSql = `
+        SELECT
+          id,
+          title,
+          content
+        FROM articles
+        ORDER BY id DESC
+      `;
+      db.all(fallbackSql, [], (err2, rows2) => {
+        if (err2) {
+          console.error(
+            "[articles] Fallback também falhou ao listar artigos:",
+            err2.message
+          );
+          return res.status(500).json({ error: "Erro ao listar artigos." });
+        }
+        console.warn(
+          "[articles] Usando fallback simples em /articles (sem views_count, segment, etc.)"
+        );
+        return res.json(rows2);
+      });
+
+      return;
     }
     return res.json(rows);
   });
