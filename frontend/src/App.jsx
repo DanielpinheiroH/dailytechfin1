@@ -18,18 +18,24 @@ import {
 import { LoginPage } from "./pages/LoginPage";
 import { AdminDashboard } from "./pages/AdminDashboard";
 import { MemberDashboard } from "./pages/MemberDashboard";
+import { PublicArticlesPage } from "./pages/PublicArticlesPage";
+import { MainHeader } from "./components/MainHeader";
 
-// Pequeno wrapper pra proteger rotas
+// Pequeno wrapper pra proteger rotas "normais" (member)
 function ProtectedRoute({ user, requiredRole, children }) {
   const location = useLocation();
 
   if (!user) {
-    // não logado → manda pro login, guardando de onde veio
-    return <Navigate to="/login" state={{ from: location }} replace />;
+    return (
+      <Navigate
+        to="/login"
+        state={{ from: location.pathname }}
+        replace
+      />
+    );
   }
 
   if (requiredRole && user.role !== requiredRole) {
-    // logado, mas perfil errado → manda pro painel dele
     if (user.role === "admin") {
       return <Navigate to="/admin" replace />;
     }
@@ -39,171 +45,174 @@ function ProtectedRoute({ user, requiredRole, children }) {
   return children;
 }
 
-export default function App() {
-  const [authLoading, setAuthLoading] = useState(true);
-  const [loginLoading, setLoginLoading] = useState(false);
-  const [loginError, setLoginError] = useState("");
-  const [user, setUser] = useState(null);
-  const [token, setTokenState] = useState(null);
+// Componente especial pra rota /admin
+function AdminRoute({ user, onLoggedIn }) {
+  // Se já está logado como admin → dashboard
+  if (user && user.role === "admin") {
+    return <AdminDashboard />;
+  }
 
+  // Se não está logado como admin → usa LoginPage,
+  // mas depois de logar redireciona de volta pra /admin
+  return <LoginPage mode="admin" onLogin={onLoggedIn} redirectTo="/admin" />;
+}
+
+export function AppRoot() {
+  const [user, setUser] = useState(null);
+  const [lang, setLang] = useState("pt");
+  const [checkingSession, setCheckingSession] = useState(true);
+
+  // tenta restaurar sessão pelo token salvo
   useEffect(() => {
     async function bootstrap() {
-      const storedToken = getAuthToken();
-      const storedUser = localStorage.getItem("dailytech_user");
-
-      if (!storedToken) {
-        setAuthLoading(false);
+      const token = getAuthToken();
+      if (!token) {
+        setCheckingSession(false);
         return;
       }
-
       try {
-        setTokenState(storedToken);
-        if (storedUser) {
-          setUser(JSON.parse(storedUser));
-        }
+        setAuthToken(token);
         const { data } = await api.get("/auth/me");
-        if (data?.user) {
-          setUser(data.user);
-          localStorage.setItem("dailytech_user", JSON.stringify(data.user));
-        }
+        setUser(data);
       } catch (err) {
-        console.error("[App] erro em /auth/me:", err);
+        console.error("[App] Erro ao restaurar sessão:", err);
         clearAuthToken();
-        localStorage.removeItem("dailytech_user");
-        setTokenState(null);
         setUser(null);
       } finally {
-        setAuthLoading(false);
+        setCheckingSession(false);
       }
     }
-
     bootstrap();
   }, []);
 
-  async function handleLogin({ email, password }) {
-    try {
-      setLoginError("");
-      setLoginLoading(true);
-      const { data } = await api.post("/auth/login", { email, password });
-
-      const newToken = data.token;
-      const newUser = data.user;
-
-      setAuthToken(newToken);
-      localStorage.setItem("dailytech_user", JSON.stringify(newUser));
-
-      setTokenState(newToken);
-      setUser(newUser);
-    } catch (err) {
-      console.error("[App] erro ao logar:", err);
-      const msg =
-        err?.response?.data?.error ||
-        "Não foi possível entrar. Verifique e-mail/senha.";
-      setLoginError(msg);
-    } finally {
-      setLoginLoading(false);
+  function handleLoginSuccess(payload) {
+    // aqui assumo que LoginPage chama onLogin({ token, user })
+    if (payload?.token) {
+      setAuthToken(payload.token);
+    }
+    if (payload?.user) {
+      setUser(payload.user);
     }
   }
 
   function handleLogout() {
     clearAuthToken();
-    localStorage.removeItem("dailytech_user");
-    setTokenState(null);
     setUser(null);
   }
 
-  if (authLoading) {
+  if (checkingSession) {
     return (
       <div
         style={{
           minHeight: "100vh",
-          background: "#020617",
-          color: "#e5e7eb",
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
-          fontSize: "0.95rem",
+          color: "#e5e7eb",
         }}
       >
-        Carregando...
+        Carregando sessão...
       </div>
     );
   }
 
   return (
     <BrowserRouter>
-      <Routes>
-        {/* Login */}
-        <Route
-          path="/login"
-          element={
-            token && user ? (
-              // já logado → manda pro painel correto
-              <Navigate
-                to={user.role === "admin" ? "/admin" : "/member"}
-                replace
-              />
-            ) : (
+      <MainHeader
+        currentLang={lang}
+        onChangeLang={setLang}
+        user={user}
+      />
+      <main
+        style={{
+          minHeight: "100vh",
+        }}
+      >
+        <Routes>
+          {/* página pública principal */}
+          <Route path="/" element={<PublicArticlesPage />} />
+
+          {/* login "geral" (membro / admin) */}
+          <Route
+            path="/login"
+            element={
               <LoginPage
-                onLogin={handleLogin}
-                loading={loginLoading}
-                error={loginError}
+                onLogin={handleLoginSuccess}
+                redirectTo="/member"
               />
-            )
-          }
-        />
+            }
+          />
 
-        {/* Admin */}
-        <Route
-          path="/admin"
-          element=
-          {
-            <ProtectedRoute user={user} requiredRole="admin">
-              <AdminDashboard user={user} onLogout={handleLogout} />
-            </ProtectedRoute>
-          }
-        />
-
-        {/* Membro */}
-        <Route
-          path="/member"
-          element={
-            <ProtectedRoute user={user} requiredRole="member">
-              <MemberDashboard user={user} onLogout={handleLogout} />
-            </ProtectedRoute>
-          }
-        />
-
-        {/* Rota raiz e fallback */}
-        <Route
-          path="/"
-          element={
-            token && user ? (
-              <Navigate
-                to={user.role === "admin" ? "/admin" : "/member"}
-                replace
+          {/* rota do admin: se não for admin → mostra login aqui mesmo */}
+          <Route
+            path="/admin"
+            element={
+              <AdminRoute
+                user={user}
+                onLoggedIn={handleLoginSuccess}
               />
-            ) : (
-              <Navigate to="/login" replace />
-            )
-          }
-        />
-        <Route
-          path="*"
-          element={
-            <Navigate
-              to={
-                token && user
-                  ? user.role === "admin"
-                    ? "/admin"
-                    : "/member"
-                  : "/login"
-              }
-              replace
-            />
-          }
-        />
-      </Routes>
+            }
+          />
+
+          {/* área de membros (exige usuário logado com role "member" ou similar) */}
+          <Route
+            path="/member"
+            element={
+              <ProtectedRoute user={user} requiredRole="member">
+                <MemberDashboard onLogout={handleLogout} />
+              </ProtectedRoute>
+            }
+          />
+
+          {/* rota placeholder para doação */}
+          <Route
+            path="/donate"
+            element={
+              <div
+                style={{
+                  maxWidth: "720px",
+                  margin: "2rem auto",
+                  padding: "1.5rem 1.25rem 2.5rem",
+                  color: "#e5e7eb",
+                }}
+              >
+                <h1
+                  style={{
+                    fontSize: "1.5rem",
+                    marginBottom: "0.5rem",
+                  }}
+                >
+                  Apoie o DailyTechFin
+                </h1>
+                <p
+                  style={{
+                    fontSize: "0.95rem",
+                    color: "#9ca3af",
+                    marginBottom: "1rem",
+                  }}
+                >
+                  Aqui você pode colocar o link do seu gateway de pagamento
+                  (PicPay, Stripe, PayPal, etc.) ou instruções de doação.
+                </p>
+                <p
+                  style={{
+                    fontSize: "0.9rem",
+                    color: "#9ca3af",
+                  }}
+                >
+                  Depois a gente transforma essa tela em uma landing de doação
+                  mais bonita, com QR code e planos sugeridos.
+                </p>
+              </div>
+            }
+          />
+
+          {/* fallback */}
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </main>
     </BrowserRouter>
   );
 }
+
+export default AppRoot;
