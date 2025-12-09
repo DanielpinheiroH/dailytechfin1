@@ -32,7 +32,7 @@ const inputStyle = {
 
 const textareaStyle = {
   ...inputStyle,
-  minHeight: "140px",
+  minHeight: "220px",
   resize: "vertical",
 };
 
@@ -92,6 +92,9 @@ export function AdminArticlesTab() {
   const [filterSegment, setFilterSegment] = useState("");
   const [filterPublished, setFilterPublished] = useState("all"); // all | published | draft
 
+  // view atual: 'list' | 'edit'
+  const [activeView, setActiveView] = useState("list");
+
   // form (create/edit)
   const [editingId, setEditingId] = useState(null);
   const [title, setTitle] = useState("");
@@ -146,7 +149,7 @@ export function AdminArticlesTab() {
       setPdfs(data?.data || []);
     } catch (err) {
       console.error("[AdminArticlesTab] Erro ao listar PDFs:", err);
-      // não é fatal pro painel, então só logamos / silencioso
+      // silencioso, não quebra o painel
     } finally {
       setLoadingPdfs(false);
     }
@@ -181,7 +184,6 @@ export function AdminArticlesTab() {
       setSuccessForm(null);
       setSaving(false);
 
-      // carrega dados completos + PDFs vinculados
       const { data } = await api.get(`/articles/${articleId}/admin`);
       setEditingId(articleId);
       setTitle(data.title || "");
@@ -195,10 +197,14 @@ export function AdminArticlesTab() {
           ? data.pdfs.map((p) => p.id)
           : [];
       setSelectedPdfIds(pdfIdsFromArticle);
+
+      // muda para a aba de edição
+      setActiveView("edit");
     } catch (err) {
       console.error("[AdminArticlesTab] Erro ao carregar artigo:", err);
       const apiError = err?.response?.data?.error;
       setErrorForm(apiError || "Erro ao carregar dados do artigo.");
+      setActiveView("edit");
     }
   }
 
@@ -255,6 +261,7 @@ export function AdminArticlesTab() {
       } else {
         await api.post("/articles", payload);
         setSuccessForm("Artigo criado com sucesso.");
+        resetForm();
       }
 
       await loadArticles();
@@ -267,18 +274,132 @@ export function AdminArticlesTab() {
     }
   }
 
+  // HTML da pré-visualização do conteúdo
+  function getPreviewHtml() {
+    if (!content || content.trim() === "") {
+      return `<p style="color:#6b7280;font-size:0.9rem;">Conteúdo ainda vazio. Comece a escrever o artigo para ver a pré-visualização aqui.</p>`;
+    }
+    // Se for texto puro, converte \n em <br>
+    if (!content.includes("<") && !content.includes(">")) {
+      const escaped = content
+        .split("\n")
+        .map((line) => line || "&nbsp;")
+        .join("<br/>");
+      return `<p style="font-size:0.95rem;line-height:1.6;color:#e5e7eb;">${escaped}</p>`;
+    }
+    // Caso já venha em HTML
+    return content;
+  }
+
   return (
-    <div style={{ marginTop: "0.75rem", display: "flex", flexDirection: "column", gap: "1rem" }}>
+    <div
+      style={{
+        marginTop: "0.75rem",
+        display: "flex",
+        flexDirection: "column",
+        gap: "1rem",
+      }}
+    >
+      {/* Cabeçalho da seção */}
       <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
         <h2 style={{ fontSize: "1rem", fontWeight: 600 }}>Artigos</h2>
         <p style={{ fontSize: "0.8rem", color: "#9ca3af" }}>
-          CRUD completo de artigos: listar, criar, editar, excluir e vincular PDFs.
+          Gere os artigos que vão aparecer no DailyTechFin: controle de acesso,
+          anexos de PDF e visualização prévia.
         </p>
       </div>
 
-      <div style={containerStyle}>
-        {/* LISTA DE ARTIGOS */}
+      {/* Tabs internas: Lista x Editor */}
+      <div
+        style={{
+          display: "inline-flex",
+          padding: "0.25rem",
+          borderRadius: "999px",
+          background: "#020617",
+          border: "1px solid #1f2937",
+          marginBottom: "0.25rem",
+          gap: "0.25rem",
+        }}
+      >
+        <button
+          type="button"
+          onClick={() => setActiveView("list")}
+          style={{
+            padding: "0.35rem 0.9rem",
+            borderRadius: "999px",
+            border: "none",
+            fontSize: "0.85rem",
+            cursor: "pointer",
+            background: activeView === "list" ? "#0f172a" : "transparent",
+            color: activeView === "list" ? "#e5e7eb" : "#6b7280",
+          }}
+        >
+          Lista de artigos
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            resetForm();
+            setActiveView("edit");
+          }}
+          style={{
+            padding: "0.35rem 0.9rem",
+            borderRadius: "999px",
+            border: "none",
+            fontSize: "0.85rem",
+            cursor: "pointer",
+            background: activeView === "edit" ? "#0f172a" : "transparent",
+            color: activeView === "edit" ? "#e5e7eb" : "#6b7280",
+          }}
+        >
+          Criar / editar + prévia
+        </button>
+      </div>
+
+      {/* VIEW: LISTA DE ARTIGOS */}
+      {activeView === "list" && (
         <div style={{ ...cardStyle, minHeight: "260px" }}>
+          {/* Header da lista */}
+          <div
+            style={{
+              marginBottom: "0.75rem",
+              display: "flex",
+              justifyContent: "space-between",
+              gap: "0.5rem",
+              alignItems: "center",
+            }}
+          >
+            <div>
+              <h3 style={{ fontSize: "0.95rem", fontWeight: 600 }}>
+                Lista de artigos
+              </h3>
+              <p style={{ fontSize: "0.8rem", color: "#9ca3af" }}>
+                Use os filtros para encontrar rapidamente e clique em{" "}
+                <strong>Editar</strong> para abrir no editor com pré-visualização.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                resetForm();
+                setActiveView("edit");
+              }}
+              style={{
+                padding: "0.45rem 0.9rem",
+                borderRadius: "999px",
+                border: "1px solid #3b82f6",
+                background:
+                  "radial-gradient(circle at top left, rgba(59,130,246,0.4), #1e293b)",
+                color: "#e5f2ff",
+                fontSize: "0.8rem",
+                cursor: "pointer",
+                whiteSpace: "nowrap",
+              }}
+            >
+              + Novo artigo
+            </button>
+          </div>
+
           {/* Filtros */}
           <form
             onSubmit={handleApplyFilters}
@@ -365,6 +486,7 @@ export function AdminArticlesTab() {
             </div>
           )}
 
+          {/* Tabela de artigos */}
           <div
             style={{
               maxHeight: "420px",
@@ -624,294 +746,445 @@ export function AdminArticlesTab() {
             </table>
           </div>
         </div>
+      )}
 
-        {/* FORMULÁRIO DE CRIAÇÃO/EDIÇÃO */}
-        <div style={cardStyle}>
-          <div
-            style={{
-              marginBottom: "0.75rem",
-              display: "flex",
-              justifyContent: "space-between",
-              gap: "0.5rem",
-              alignItems: "center",
-            }}
-          >
-            <div>
-              <h3 style={{ fontSize: "0.95rem", fontWeight: 600 }}>
-                {editingId ? "Editar artigo" : "Novo artigo"}
-              </h3>
-              <p style={{ fontSize: "0.8rem", color: "#9ca3af" }}>
-                Defina título, conteúdo, segmento, regra de acesso e PDFs
-                vinculados.
-              </p>
-            </div>
-            {editingId && (
-              <button
-                type="button"
-                onClick={resetForm}
+      {/* VIEW: EDITOR + PRÉVIA */}
+      {activeView === "edit" && (
+        <div style={containerStyle}>
+          {/* FORMULÁRIO */}
+          <div style={cardStyle}>
+            <div
+              style={{
+                marginBottom: "0.75rem",
+                display: "flex",
+                justifyContent: "space-between",
+                gap: "0.5rem",
+                alignItems: "center",
+              }}
+            >
+              <div>
+                <h3 style={{ fontSize: "0.95rem", fontWeight: 600 }}>
+                  {editingId ? "Editar artigo" : "Novo artigo"}
+                </h3>
+                <p style={{ fontSize: "0.8rem", color: "#9ca3af" }}>
+                  Escreva o conteúdo, defina a regra de acesso e vincule PDFs.
+                  A prévia ao lado mostra como isso tende a aparecer no site.
+                </p>
+              </div>
+              <div
                 style={{
-                  padding: "0.35rem 0.7rem",
-                  borderRadius: "999px",
-                  border: "1px solid #64748b",
-                  background: "transparent",
-                  color: "#e5e7eb",
-                  fontSize: "0.75rem",
-                  cursor: "pointer",
-                  whiteSpace: "nowrap",
+                  display: "flex",
+                  gap: "0.5rem",
+                  flexWrap: "wrap",
+                  justifyContent: "flex-end",
                 }}
               >
-                Novo artigo
-              </button>
-            )}
-          </div>
-
-          {errorForm && (
-            <div
-              style={{
-                marginBottom: "0.6rem",
-                padding: "0.6rem 0.7rem",
-                borderRadius: "0.6rem",
-                background: "#7f1d1d",
-                color: "#fecaca",
-                fontSize: "0.8rem",
-              }}
-            >
-              {errorForm}
-            </div>
-          )}
-
-          {successForm && (
-            <div
-              style={{
-                marginBottom: "0.6rem",
-                padding: "0.6rem 0.7rem",
-                borderRadius: "0.6rem",
-                background: "#052e16",
-                color: "#bbf7d0",
-                fontSize: "0.8rem",
-              }}
-            >
-              {successForm}
-            </div>
-          )}
-
-          <form
-            onSubmit={handleSubmit}
-            style={{
-              display: "flex",
-              flexDirection: "column",
-              gap: "0.7rem",
-            }}
-          >
-            <div style={{ display: "flex", flexDirection: "column" }}>
-              <label style={labelStyle}>Título *</label>
-              <input
-                type="text"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                style={inputStyle}
-              />
-            </div>
-
-            <div style={{ display: "flex", flexDirection: "column" }}>
-              <label style={labelStyle}>Segmento</label>
-              <input
-                type="text"
-                value={segment}
-                onChange={(e) => setSegment(e.target.value)}
-                placeholder="ex: bancos, corretoras..."
-                style={inputStyle}
-              />
-            </div>
-
-            <div style={{ display: "flex", flexDirection: "column" }}>
-              <label style={labelStyle}>Regra de acesso</label>
-              <select
-                value={accessRule}
-                onChange={(e) => setAccessRule(e.target.value)}
-                style={selectStyle}
-              >
-                <option value="free">Livre</option>
-                <option value="signup">Exige cadastro</option>
-                <option value="member">Só membros</option>
-              </select>
-              <div style={smallHelp}>
-                Isso controla a experiência de quem vai baixar os PDFs / ler o
-                conteúdo.
-              </div>
-            </div>
-
-            <div style={{ display: "flex", flexDirection: "column" }}>
-              <label style={labelStyle}>Conteúdo (HTML / Markdown / texto)</label>
-              <textarea
-                value={content}
-                onChange={(e) => setContent(e.target.value)}
-                style={textareaStyle}
-                placeholder="Você pode colar o conteúdo bruto do artigo aqui..."
-              />
-            </div>
-
-            <div
-              style={{
-                display: "flex",
-                flexDirection: "row",
-                alignItems: "center",
-                justifyContent: "space-between",
-                gap: "0.75rem",
-              }}
-            >
-              <div style={{ display: "flex", flexDirection: "column" }}>
-                <label style={labelStyle}>Status</label>
-                <div
+                <button
+                  type="button"
+                  onClick={() => setActiveView("list")}
                   style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: "0.4rem",
+                    padding: "0.35rem 0.7rem",
+                    borderRadius: "999px",
+                    border: "1px solid #4b5563",
+                    background: "transparent",
+                    color: "#e5e7eb",
+                    fontSize: "0.75rem",
+                    cursor: "pointer",
+                    whiteSpace: "nowrap",
                   }}
                 >
-                  <input
-                    id="is_published_chk"
-                    type="checkbox"
-                    checked={isPublished}
-                    onChange={(e) => setIsPublished(e.target.checked)}
-                    style={{ cursor: "pointer" }}
-                  />
-                  <label
-                    htmlFor="is_published_chk"
-                    style={{ fontSize: "0.8rem", cursor: "pointer" }}
+                  Voltar para lista
+                </button>
+                {editingId && (
+                  <button
+                    type="button"
+                    onClick={resetForm}
+                    style={{
+                      padding: "0.35rem 0.7rem",
+                      borderRadius: "999px",
+                      border: "1px solid #64748b",
+                      background: "transparent",
+                      color: "#e5e7eb",
+                      fontSize: "0.75rem",
+                      cursor: "pointer",
+                      whiteSpace: "nowrap",
+                    }}
                   >
-                    Artigo publicado
-                  </label>
-                </div>
-                <div style={smallHelp}>
-                  Desmarcado = rascunho (não aparece no site público).
-                </div>
+                    Novo artigo
+                  </button>
+                )}
               </div>
             </div>
 
-            {/* Seleção de PDFs */}
-            <div
+            {errorForm && (
+              <div
+                style={{
+                  marginBottom: "0.6rem",
+                  padding: "0.6rem 0.7rem",
+                  borderRadius: "0.6rem",
+                  background: "#7f1d1d",
+                  color: "#fecaca",
+                  fontSize: "0.8rem",
+                }}
+              >
+                {errorForm}
+              </div>
+            )}
+
+            {successForm && (
+              <div
+                style={{
+                  marginBottom: "0.6rem",
+                  padding: "0.6rem 0.7rem",
+                  borderRadius: "0.6rem",
+                  background: "#052e16",
+                  color: "#bbf7d0",
+                  fontSize: "0.8rem",
+                }}
+              >
+                {successForm}
+              </div>
+            )}
+
+            <form
+              onSubmit={handleSubmit}
               style={{
                 display: "flex",
                 flexDirection: "column",
-                gap: "0.25rem",
+                gap: "0.7rem",
               }}
             >
-              <label style={labelStyle}>PDFs vinculados a este artigo</label>
+              <div style={{ display: "flex", flexDirection: "column" }}>
+                <label style={labelStyle}>Título *</label>
+                <input
+                  type="text"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  style={inputStyle}
+                />
+              </div>
+
+              <div style={{ display: "flex", flexDirection: "column" }}>
+                <label style={labelStyle}>Segmento</label>
+                <input
+                  type="text"
+                  value={segment}
+                  onChange={(e) => setSegment(e.target.value)}
+                  placeholder="ex: bancos, corretoras..."
+                  style={inputStyle}
+                />
+              </div>
+
+              <div style={{ display: "flex", flexDirection: "column" }}>
+                <label style={labelStyle}>Regra de acesso</label>
+                <select
+                  value={accessRule}
+                  onChange={(e) => setAccessRule(e.target.value)}
+                  style={selectStyle}
+                >
+                  <option value="free">Livre</option>
+                  <option value="signup">Exige cadastro</option>
+                  <option value="member">Só membros</option>
+                </select>
+                <div style={smallHelp}>
+                  Isso controla quem pode ver/baixar (aberto, login grátis ou só
+                  membros).
+                </div>
+              </div>
+
+              <div style={{ display: "flex", flexDirection: "column" }}>
+                <label style={labelStyle}>
+                  Conteúdo (aceita texto, HTML ou markdown simples)
+                </label>
+                <textarea
+                  value={content}
+                  onChange={(e) => setContent(e.target.value)}
+                  style={textareaStyle}
+                  placeholder="Você pode colar o conteúdo bruto do artigo aqui. Se usar HTML, a prévia vai respeitar a formatação (h2, p, strong, etc.)."
+                />
+                <div style={smallHelp}>
+                  Dica: use títulos (&lt;h2&gt;), listas (&lt;ul&gt;/&lt;li&gt;)
+                  e negrito (&lt;strong&gt;) para ficar bem próximo do visual
+                  final.
+                </div>
+              </div>
+
               <div
                 style={{
-                  maxHeight: "150px",
-                  overflow: "auto",
-                  borderRadius: "0.45rem",
-                  border: "1px solid #111827",
-                  padding: "0.4rem 0.5rem",
-                  background: "#020617",
+                  display: "flex",
+                  flexDirection: "row",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: "0.75rem",
                 }}
               >
-                {loadingPdfs && (
+                <div style={{ display: "flex", flexDirection: "column" }}>
+                  <label style={labelStyle}>Status</label>
                   <div
                     style={{
-                      fontSize: "0.8rem",
-                      color: "#9ca3af",
-                      padding: "0.25rem 0.1rem",
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: "0.4rem",
                     }}
                   >
-                    Carregando PDFs...
-                  </div>
-                )}
-
-                {!loadingPdfs && (!pdfs || pdfs.length === 0) && (
-                  <div
-                    style={{
-                      fontSize: "0.8rem",
-                      color: "#6b7280",
-                      padding: "0.25rem 0.1rem",
-                    }}
-                  >
-                    Nenhum PDF cadastrado ainda.
-                  </div>
-                )}
-
-                {!loadingPdfs &&
-                  pdfs &&
-                  pdfs.map((pdf) => (
+                    <input
+                      id="is_published_chk"
+                      type="checkbox"
+                      checked={isPublished}
+                      onChange={(e) => setIsPublished(e.target.checked)}
+                      style={{ cursor: "pointer" }}
+                    />
                     <label
-                      key={pdf.id}
+                      htmlFor="is_published_chk"
+                      style={{ fontSize: "0.8rem", cursor: "pointer" }}
+                    >
+                      Artigo publicado
+                    </label>
+                  </div>
+                  <div style={smallHelp}>
+                    Desmarcado = rascunho (não aparece no site público).
+                  </div>
+                </div>
+              </div>
+
+              {/* Seleção de PDFs */}
+              <div
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "0.25rem",
+                }}
+              >
+                <label style={labelStyle}>PDFs vinculados a este artigo</label>
+                <div
+                  style={{
+                    maxHeight: "150px",
+                    overflow: "auto",
+                    borderRadius: "0.45rem",
+                    border: "1px solid #111827",
+                    padding: "0.4rem 0.5rem",
+                    background: "#020617",
+                  }}
+                >
+                  {loadingPdfs && (
+                    <div
                       style={{
-                        display: "flex",
-                        alignItems: "center",
-                        gap: "0.4rem",
-                        padding: "0.2rem 0.15rem",
-                        fontSize: "0.78rem",
-                        cursor: "pointer",
+                        fontSize: "0.8rem",
+                        color: "#9ca3af",
+                        padding: "0.25rem 0.1rem",
                       }}
                     >
-                      <input
-                        type="checkbox"
-                        checked={selectedPdfIds.includes(pdf.id)}
-                        onChange={() => handleTogglePdfSelection(pdf.id)}
-                        style={{ cursor: "pointer" }}
-                      />
-                      <span style={{ color: "#e5e7eb" }}>
-                        {pdf.original_name || pdf.filename || `PDF #${pdf.id}`}
-                      </span>
-                    </label>
-                  ))}
+                      Carregando PDFs...
+                    </div>
+                  )}
+
+                  {!loadingPdfs && (!pdfs || pdfs.length === 0) && (
+                    <div
+                      style={{
+                        fontSize: "0.8rem",
+                        color: "#6b7280",
+                        padding: "0.25rem 0.1rem",
+                      }}
+                    >
+                      Nenhum PDF cadastrado ainda.
+                    </div>
+                  )}
+
+                  {!loadingPdfs &&
+                    pdfs &&
+                    pdfs.map((pdf) => (
+                      <label
+                        key={pdf.id}
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          gap: "0.4rem",
+                          padding: "0.2rem 0.15rem",
+                          fontSize: "0.78rem",
+                          cursor: "pointer",
+                        }}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={selectedPdfIds.includes(pdf.id)}
+                          onChange={() => handleTogglePdfSelection(pdf.id)}
+                          style={{ cursor: "pointer" }}
+                        />
+                        <span style={{ color: "#e5e7eb" }}>
+                          {pdf.original_name ||
+                            pdf.filename ||
+                            `PDF #${pdf.id}`}
+                        </span>
+                      </label>
+                    ))}
+                </div>
+                <div style={smallHelp}>
+                  Esses PDFs aparecem como anexos deste artigo na área de
+                  membros / downloads.
+                </div>
               </div>
-              <div style={smallHelp}>
-                Esses PDFs vão aparecer como anexos/links desse artigo na área
-                de membros / downloads.
+
+              <div
+                style={{
+                  marginTop: "0.6rem",
+                  display: "flex",
+                  justifyContent: "flex-end",
+                  gap: "0.5rem",
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={resetForm}
+                  disabled={saving}
+                  style={{
+                    padding: "0.55rem 1rem",
+                    borderRadius: "0.5rem",
+                    border: "1px solid #4b5563",
+                    background: "transparent",
+                    color: "#e5e7eb",
+                    fontSize: "0.8rem",
+                    cursor: saving ? "default" : "pointer",
+                  }}
+                >
+                  Limpar
+                </button>
+                <button
+                  type="submit"
+                  disabled={saving}
+                  style={{
+                    padding: "0.55rem 1.1rem",
+                    borderRadius: "0.5rem",
+                    border: "none",
+                    background: saving ? "#4b5563" : "#22c55e",
+                    color: "#022c22",
+                    fontWeight: 600,
+                    fontSize: "0.8rem",
+                    cursor: saving ? "default" : "pointer",
+                  }}
+                >
+                  {saving
+                    ? "Salvando..."
+                    : editingId
+                    ? "Salvar alterações"
+                    : "Criar artigo"}
+                </button>
+              </div>
+            </form>
+          </div>
+
+          {/* PRÉ-VISUALIZAÇÃO */}
+          <div style={cardStyle}>
+            <div
+              style={{
+                marginBottom: "0.75rem",
+                display: "flex",
+                justifyContent: "space-between",
+                gap: "0.5rem",
+                alignItems: "center",
+              }}
+            >
+              <div>
+                <h3 style={{ fontSize: "0.95rem", fontWeight: 600 }}>
+                  Pré-visualização
+                </h3>
+                <p style={{ fontSize: "0.8rem", color: "#9ca3af" }}>
+                  Simulação do artigo no site: título, meta-informações e corpo
+                  de texto.
+                </p>
+              </div>
+              <div
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  alignItems: "flex-end",
+                  gap: "0.25rem",
+                }}
+              >
+                <span
+                  style={{
+                    ...badge,
+                    background: isPublished
+                      ? "rgba(34,197,94,0.2)"
+                      : "rgba(148,163,184,0.2)",
+                    color: isPublished ? "#bbf7d0" : "#e5e7eb",
+                  }}
+                >
+                  {isPublished ? "Publicado" : "Rascunho"}
+                </span>
+                <span
+                  style={{
+                    ...badge,
+                    ...accessRuleColor(accessRule),
+                    fontSize: "0.7rem",
+                  }}
+                >
+                  {accessRuleLabel(accessRule)}
+                </span>
               </div>
             </div>
 
             <div
               style={{
-                marginTop: "0.6rem",
-                display: "flex",
-                justifyContent: "flex-end",
-                gap: "0.5rem",
+                borderRadius: "0.75rem",
+                border: "1px solid #111827",
+                padding: "0.9rem 1rem",
+                background:
+                  "radial-gradient(circle at top left, #020617, #020617 40%, #020617)",
+                maxHeight: "460px",
+                overflow: "auto",
               }}
             >
-              <button
-                type="button"
-                onClick={resetForm}
-                disabled={saving}
+              {/* Título */}
+              <h1
                 style={{
-                  padding: "0.55rem 1rem",
-                  borderRadius: "0.5rem",
-                  border: "1px solid #4b5563",
-                  background: "transparent",
-                  color: "#e5e7eb",
-                  fontSize: "0.8rem",
-                  cursor: saving ? "default" : "pointer",
-                }}
-              >
-                Limpar
-              </button>
-              <button
-                type="submit"
-                disabled={saving}
-                style={{
-                  padding: "0.55rem 1.1rem",
-                  borderRadius: "0.5rem",
-                  border: "none",
-                  background: saving ? "#4b5563" : "#22c55e",
-                  color: "#022c22",
+                  fontSize: "1.1rem",
                   fontWeight: 600,
-                  fontSize: "0.8rem",
-                  cursor: saving ? "default" : "pointer",
+                  marginBottom: "0.35rem",
+                  color: "#f9fafb",
                 }}
               >
-                {saving
-                  ? "Salvando..."
-                  : editingId
-                  ? "Salvar alterações"
-                  : "Criar artigo"}
-              </button>
+                {title.trim() || "Título do artigo"}
+              </h1>
+
+              {/* Segmento + meta */}
+              <div
+                style={{
+                  display: "flex",
+                  flexWrap: "wrap",
+                  gap: "0.4rem",
+                  alignItems: "center",
+                  marginBottom: "0.7rem",
+                }}
+              >
+                {segment && (
+                  <span
+                    style={{
+                      ...badge,
+                      background: "rgba(59,130,246,0.18)",
+                      color: "#bfdbfe",
+                    }}
+                  >
+                    {segment}
+                  </span>
+                )}
+                <span style={{ fontSize: "0.75rem", color: "#6b7280" }}>
+                  DailyTechFin · prévia de artigo
+                </span>
+              </div>
+
+              {/* Conteúdo */}
+              <div
+                style={{
+                  fontSize: "0.92rem",
+                  lineHeight: 1.7,
+                  color: "#e5e7eb",
+                }}
+                dangerouslySetInnerHTML={{ __html: getPreviewHtml() }}
+              />
             </div>
-          </form>
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }

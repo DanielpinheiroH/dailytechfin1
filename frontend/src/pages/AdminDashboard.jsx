@@ -133,11 +133,11 @@ export function AdminDashboard({ user, onLogout }) {
 
   const tabs = [
     { id: "overview", label: "Visão geral" },
+    { id: "articles", label: "Artigos" },
     { id: "users", label: "Usuários & permissões" },
     { id: "members", label: "Membros" },
     { id: "metrics", label: "Métricas" },
     { id: "pdfs", label: "PDFs" },
-    { id: "articles", label: "Artigos" }, // 👈 nova aba
     { id: "downloads_detail", label: "Downloads detalhado" },
     { id: "views_detail", label: "Views detalhado" },
     { id: "login_logs", label: "Login logs" },
@@ -145,11 +145,11 @@ export function AdminDashboard({ user, onLogout }) {
 
   let ActiveTabComponent = null;
   if (activeTab === "overview") ActiveTabComponent = AdminOverviewTab;
+  if (activeTab === "articles") ActiveTabComponent = AdminArticlesTab;
   if (activeTab === "users") ActiveTabComponent = AdminUsersTab;
   if (activeTab === "members") ActiveTabComponent = AdminMembersTab;
   if (activeTab === "metrics") ActiveTabComponent = AdminMetricsTab;
   if (activeTab === "pdfs") ActiveTabComponent = AdminPDFsTab;
-  if (activeTab === "articles") ActiveTabComponent = AdminArticlesTab;
   if (activeTab === "downloads_detail") ActiveTabComponent = AdminDownloadsMetrics;
   if (activeTab === "views_detail") ActiveTabComponent = AdminViewsMetrics;
   if (activeTab === "login_logs") ActiveTabComponent = AdminLoginLogsTab;
@@ -288,6 +288,50 @@ export function AdminDashboard({ user, onLogout }) {
             </div>
             <div style={{ fontSize: "0.8rem", color: "#6b7280" }}>
               Resumo rápido de usuários, artigos, downloads e views.
+            </div>
+          </button>
+
+          {/* Artigos */}
+          <button
+            type="button"
+            onClick={() => setActiveTab("articles")}
+            style={{
+              textAlign: "left",
+              padding: "0.9rem 1rem",
+              borderRadius: "0.9rem",
+              border:
+                activeTab === "articles"
+                  ? "1px solid rgba(129,140,248,0.7)"
+                  : "1px solid #1f2937",
+              background:
+                activeTab === "articles"
+                  ? "radial-gradient(circle at top left, rgba(129,140,248,0.25), #020617 70%)"
+                  : "#020617",
+              cursor: "pointer",
+            }}
+          >
+            <div
+              style={{
+                fontSize: "0.8rem",
+                textTransform: "uppercase",
+                letterSpacing: "0.08em",
+                color: "#9ca3af",
+                marginBottom: "0.15rem",
+              }}
+            >
+              Conteúdo
+            </div>
+            <div
+              style={{
+                fontSize: "0.95rem",
+                fontWeight: 600,
+                marginBottom: "0.15rem",
+              }}
+            >
+              Artigos
+            </div>
+            <div style={{ fontSize: "0.8rem", color: "#6b7280" }}>
+              CRUD de artigos com segmentação, regra de acesso e PDFs anexos.
             </div>
           </button>
 
@@ -464,50 +508,6 @@ export function AdminDashboard({ user, onLogout }) {
             </div>
             <div style={{ fontSize: "0.8rem", color: "#6b7280" }}>
               Gestão visual da biblioteca de PDFs.
-            </div>
-          </button>
-
-          {/* Artigos (CRUD) */}
-          <button
-            type="button"
-            onClick={() => setActiveTab("articles")}
-            style={{
-              textAlign: "left",
-              padding: "0.9rem 1rem",
-              borderRadius: "0.9rem",
-              border:
-                activeTab === "articles"
-                  ? "1px solid rgba(234,179,8,0.7)"
-                  : "1px solid #1f2937",
-              background:
-                activeTab === "articles"
-                  ? "radial-gradient(circle at top left, rgba(234,179,8,0.25), #020617 70%)"
-                  : "#020617",
-              cursor: "pointer",
-            }}
-          >
-            <div
-              style={{
-                fontSize: "0.8rem",
-                textTransform: "uppercase",
-                letterSpacing: "0.08em",
-                color: "#9ca3af",
-                marginBottom: "0.15rem",
-              }}
-            >
-              Conteúdo
-            </div>
-            <div
-              style={{
-                fontSize: "0.95rem",
-                fontWeight: 600,
-                marginBottom: "0.15rem",
-              }}
-            >
-              Artigos
-            </div>
-            <div style={{ fontSize: "0.8rem", color: "#6b7280" }}>
-              CRUD de artigos, segmento e regra de acesso (free/cadastro/membros).
             </div>
           </button>
 

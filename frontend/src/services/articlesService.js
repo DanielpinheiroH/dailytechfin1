@@ -1,65 +1,156 @@
 // frontend/src/services/articlesService.js
 import { api } from "./api";
 
-// Lista artigos com filtros e paginação
-export async function listArticles(params = {}) {
+/**
+ * --------------------------
+ *     ÁREA PÚBLICA
+ * --------------------------
+ */
+
+/**
+ * Lista artigos publicados (uso público).
+ * GET /articles
+ *
+ * Backend retorna um array simples de artigos publicados.
+ * Aqui embrulhamos num objeto padrão { data, total } para
+ * ficar mais fácil usar em telas de listagem.
+ */
+export async function listPublicArticles(params = {}) {
+  const { q, segment, access_rule } = params;
+
+  const res = await api.get("/articles", {
+    params: {
+      // hoje o backend não usa esses filtros na rota pública,
+      // mas já deixamos pronto se você quiser implementar depois.
+      q: q || undefined,
+      segment: segment || undefined,
+      access_rule: access_rule || undefined,
+    },
+  });
+
+  const rows = Array.isArray(res.data) ? res.data : [];
+  return {
+    data: rows,
+    total: rows.length,
+  };
+}
+
+/**
+ * Busca detalhe público de 1 artigo.
+ * GET /articles/:id
+ */
+export async function getPublicArticle(id) {
+  const res = await api.get(`/articles/${id}`);
+  return res.data;
+}
+
+/**
+ * --------------------------
+ *     ÁREA ADMIN
+ * --------------------------
+ */
+
+/**
+ * Lista artigos para o painel admin.
+ * GET /articles/admin
+ *
+ * Backend retorna:
+ *  {
+ *    limit,
+ *    offset,
+ *    total,
+ *    data: [...]
+ *  }
+ */
+export async function listAdminArticles(params = {}) {
   const {
     q,
     segment,
-    status,
-    access_rule,
+    is_published, // "1" ou "0"
     limit = 50,
     offset = 0,
   } = params;
 
-  const res = await api.get("/articles", {
+  const res = await api.get("/articles/admin", {
     params: {
       q: q || undefined,
       segment: segment || undefined,
-      status: status || undefined,
-      access_rule: access_rule || undefined,
+      is_published: is_published || undefined,
       limit,
       offset,
     },
   });
 
-  return res.data; // esperado: { limit, offset, total, data: [...] }
+  // Garantimos sempre um formato consistente
+  const data = res.data || {};
+  const rows = Array.isArray(data.data) ? data.data : [];
+  return {
+    limit: data.limit ?? limit,
+    offset: data.offset ?? offset,
+    total: data.total ?? rows.length,
+    data: rows,
+  };
 }
 
-// Busca detalhe de um artigo
-export async function getArticle(id) {
-  const res = await api.get(`/articles/${id}`);
+/**
+ * Busca artigo específico para edição no admin.
+ * GET /articles/:id/admin
+ */
+export async function getAdminArticle(id) {
+  const res = await api.get(`/articles/${id}/admin`);
   return res.data;
 }
 
-// Cria artigo
+/**
+ * Cria artigo (admin).
+ * POST /articles
+ *
+ * payload esperado:
+ *  {
+ *    title,
+ *    segment?,
+ *    content?,
+ *    is_published: boolean,
+ *    access_rule: 'free' | 'signup' | 'member',
+ *    pdf_ids: [1,2,3]
+ *  }
+ */
 export async function createArticle(payload) {
-  // payload: { title, slug?, segment?, status?, access_rule, ... }
   const res = await api.post("/articles", payload);
   return res.data;
 }
 
-// Atualiza artigo
+/**
+ * Atualiza artigo (admin).
+ * PUT /articles/:id
+ */
 export async function updateArticle(id, payload) {
   const res = await api.put(`/articles/${id}`, payload);
   return res.data;
 }
 
-// Remove artigo
+/**
+ * Deleta artigo (admin).
+ * DELETE /articles/:id
+ */
 export async function deleteArticle(id) {
-  const res = await api.delete(`/articles/${id}`);
-  return res.data;
+  await api.delete(`/articles/${id}`);
 }
 
 /**
- * Vincula PDFs a um artigo.
- * A ideia é mandar uma lista de ids de PDFs pro backend.
- * Você pode implementar no back algo como:
- *   POST /articles/:id/pdfs { pdf_ids: [1,2,3] }
+ * Lista PDFs para vínculo em artigos.
+ * Usando rota admin de PDFs: GET /pdfs/admin
  */
-export async function attachPdfsToArticle(articleId, pdfIds) {
-  const res = await api.post(`/articles/${articleId}/pdfs`, {
-    pdf_ids: pdfIds,
+export async function listAdminPdfs() {
+  const res = await api.get("/pdfs/admin", {
+    params: {
+      limit: 500,
+      offset: 0,
+    },
   });
-  return res.data;
+
+  const data = res.data;
+  if (Array.isArray(data?.data)) return data.data;
+  if (Array.isArray(data)) return data;
+  return [];
 }
